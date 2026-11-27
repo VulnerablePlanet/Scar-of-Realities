@@ -76,10 +76,10 @@ fn setup(
         Transform::from_xyz(0.0, 6.0, 18.0).looking_at(Vec3::ZERO, Vec3::Y),
         // MSAA off: el contorno lee el prepass con textureLoad y necesita
         // texturas de 1 sample. Se mantiene igual en todas las variantes A/B
-        // para que la comparación sea justa (ver docs/s1-bis.md).
+        // para que la comparaciÃ³n sea justa (ver docs/s1-bis.md).
         Msaa::Off,
     ));
-    // El contorno geométrico necesita prepass; se activa solo cuando se mide.
+    // El contorno geomÃ©trico necesita prepass; se activa solo cuando se mide.
     if outline_enabled {
         camera.insert((
             bevy::core_pipeline::prepass::DepthPrepass,

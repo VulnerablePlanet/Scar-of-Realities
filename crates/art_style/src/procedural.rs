@@ -1,9 +1,9 @@
-//! Geometría procedural surrealista y texturas pictóricas generadas en CPU.
+//! GeometrÃ­a procedural surrealista y texturas pictÃ³ricas generadas en CPU.
 //!
 //! Las mallas se construyen de forma determinista a partir de una semilla para que
-//! `LOD0` y `LOD1` compartan silueta y puedan instanciarse con un único `Handle<Mesh>`.
-//! Para texturas en disco del pipeline de producción, `scar_app` habilita `ktx2`
-//! y `basis-universal` (compresión BCn/ASTC); aquí se generan texturas de pinceladas
+//! `LOD0` y `LOD1` compartan silueta y puedan instanciarse con un Ãºnico `Handle<Mesh>`.
+//! Para texturas en disco del pipeline de producciÃ³n, `scar_app` habilita `ktx2`
+//! y `basis-universal` (compresiÃ³n BCn/ASTC); aquÃ­ se generan texturas de pinceladas
 //! en memoria para no depender de archivos binarios en prototipos ni tests headless.
 
 use bevy::asset::RenderAssetUsages;
@@ -12,7 +12,7 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use std::f32::consts::TAU;
 
-/// Genera un monolito/pilar surrealista determinista con torsión y lóbulos radiales.
+/// Genera un monolito/pilar surrealista determinista con torsiÃ³n y lÃ³bulos radiales.
 ///
 /// La misma `seed` produce la misma silueta a distintas resoluciones (`radial_segments`,
 /// `height_rings`), lo que permite emparejar `LOD0` y `LOD1` en `VisibilityRange`.
@@ -37,14 +37,14 @@ pub fn surreal_pillar_mesh(
     for ring in 0..=rings {
         let v = ring as f32 / rings as f32;
         let y = v * total_height;
-        // Estrechamiento orgánico hacia la cima y torsión helicoidal acotada.
+        // Estrechamiento orgÃ¡nico hacia la cima y torsiÃ³n helicoidal acotada.
         let taper = 1.0 - 0.25 * v + 0.12 * (v * TAU + phase).sin();
         let twist = v * 0.9 + phase * 0.25;
 
         for seg in 0..=radial {
             let u = seg as f32 / radial as f32;
             let theta = u * TAU + twist;
-            // Lóbulos suaves con amplitud acotada (sección 5.1 de S1-bis) para mantener radios > 0.
+            // LÃ³bulos suaves con amplitud acotada (secciÃ³n 5.1 de S1-bis) para mantener radios > 0.
             let lobe = 0.16 * (theta * 3.0 + phase).sin() * (v * std::f32::consts::PI).sin()
                 + 0.08 * (theta * 5.0 - v * TAU + phase * 0.5).cos();
             let r = (base_radius * taper * (1.0 + lobe)).max(base_radius * 0.25);
@@ -94,7 +94,7 @@ pub fn surreal_pillar_mesh(
     mesh
 }
 
-/// Genera una textura tileable `Rgba8UnormSrgb` de pinceladas pictóricas deterministas.
+/// Genera una textura tileable `Rgba8UnormSrgb` de pinceladas pictÃ³ricas deterministas.
 ///
 /// Los valores se mantienen luminosos para modular `StandardMaterial::base_color_texture`
 /// sin apagar las paletas saturadas del estilo.
@@ -135,6 +135,17 @@ pub fn painterly_brush_texture(size: u32, seed: u32) -> Image {
     )
 }
 
+/// Carga la textura pictórica horneada en Blender (vía 3 del pipeline de texturas).
+///
+/// El horneado vive en `tools/bake_texture_blender.py`; aquí solo se referencia
+/// el PNG versionado para que el arte pueda regenerarlo sin tocar código.
+pub const BAKED_STYLE_TEXTURE: &str = "textures/baked_style.png";
+
+/// Handle de la textura horneada (el AssetServer la carga en OnEnter).
+pub fn baked_style_texture(asset_server: &AssetServer) -> Handle<Image> {
+    asset_server.load(BAKED_STYLE_TEXTURE)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -162,5 +173,11 @@ mod tests {
         assert_eq!(tex_a.width(), 32);
         assert_eq!(tex_a.height(), 32);
         assert_eq!(tex_a.data, tex_b.data);
+    }
+
+    #[test]
+    fn baked_texture_path_is_stable() {
+        // La ruta forma parte del contrato con el pipeline de arte de Blender.
+        assert_eq!(BAKED_STYLE_TEXTURE, "textures/baked_style.png");
     }
 }
