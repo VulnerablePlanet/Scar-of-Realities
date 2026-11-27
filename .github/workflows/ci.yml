@@ -25,9 +25,14 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       - name: Dependencias del sistema (Linux)
+        # Bevy con x11 + wayland necesita las cabeceras de desarrollo:
+        # wayland-client.pc lo aporta libwayland-dev (el error real del primer CI).
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev pkg-config mold
+          sudo apt-get install -y --no-install-recommends \
+            libasound2-dev libudev-dev pkg-config mold \
+            libwayland-dev libxkbcommon-dev libx11-dev libxi-dev libxcursor-dev \
+            libxrandr-dev libxinerama-dev libvulkan-dev
       - name: Formato
         run: cargo fmt --all --check
       - name: Clippy
@@ -62,6 +67,9 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev pkg-config
+          sudo apt-get install -y --no-install-recommends \
+            libasound2-dev libudev-dev pkg-config \
+            libwayland-dev libxkbcommon-dev libx11-dev libxi-dev libxcursor-dev \
+            libxrandr-dev libxinerama-dev libvulkan-dev
       - name: Build del binario
         run: cargo build -p scar_app --profile dist

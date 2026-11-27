@@ -1,0 +1,84 @@
+name: Release
+
+# Pipeline de release "dormido": solo corre al empujar un tag de versión.
+# Crea un borrador de release con artefactos por plataforma. NO publica solo:
+# un humano revisa y publica. Steam está planificado en Fase 5 (ver docs/).
+on:
+  push:
+    tags: ['v*']
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    name: package ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: scar-windows-x86_64
+          - os: ubuntu-latest
+            artifact: scar-linux-x86_64
+          - os: macos-latest
+            artifact: scar-macos-aarch64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Dependencias del sistema (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libasound2-dev libudev-dev pkg-config \
+            libwayland-dev libxkbcommon-dev libx11-dev libxi-dev libxcursor-dev \
+            libxrandr-dev libxinerama-dev libvulkan-dev
+      - name: Build dist
+        run: cargo build -p scar_app --profile dist
+      - name: Empaquetar (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item target/dist/scar.exe dist/
+          Copy-Item -Recurse assets dist/assets
+          Compress-Archive -Path dist/* -DestinationPath "${{ matrix.artifact }}.zip"
+      - name: Empaquetar (Linux/macOS)
+        if: runner.os != 'Windows'
+        run: |
+          mkdir -p dist
+          cp target/dist/scar dist/
+          cp -r assets dist/assets
+          tar -czf "${{ matrix.artifact }}.tar.gz" -C dist .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: |
+            *.zip
+            *.tar.gz
+
+  draft-release:
+    name: borrador de release
+    needs: package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Crear borrador (revisión humana antes de publicar)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" artifacts/* \
+            --draft \
+            --title "Scar of Realities ${{ github.ref_name }}" \
+            --notes "Borrador generado por CI. Revisar antes de publicar."
