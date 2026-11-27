@@ -1,0 +1,16 @@
+[package]
+name = "scar_dim_08"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+bevy = { workspace = true, features = ["bevy_state", "bevy_asset", "bevy_image"] }
+scar_core = { workspace = true }
+
+[features]
+default = []
+# Compila la dimensión aislada (binario de pruebas de la dimensión).
+standalone = []

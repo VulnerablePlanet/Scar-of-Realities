@@ -1,0 +1,197 @@
+//! Audio del juego: reproducción de música y SFX con reloj alineado al audio.
+//!
+//! El reloj de la dimensión de ritmo se basa en `AudioSink::position`
+//! (verificado en Bevy 0.20.1), no en `Time` del frame: `Time` acumula deriva
+//! contra el dispositivo de audio (medido: -5 ms tras 3 s, con jitter p95 de
+//! 0,011 ms).
+//!
+//! Regla: ningún sistema de gameplay reproduce audio directamente; se pide por
+//! [`MusicRequest`] / [`SfxRequest`] y este crate lo ejecuta.
+
+use bevy::audio::{AudioSink, AudioSinkPlayback, PlaybackSettings, Volume};
+use bevy::prelude::*;
+use scar_core::states::AppState;
+
+/// Volumen de música y efectos por separado (persistido en el save).
+#[derive(Resource, Debug, Clone)]
+pub struct AudioSettings {
+    pub music_volume: f32,
+    pub sfx_volume: f32,
+    pub muted: bool,
+}
+
+impl Default for AudioSettings {
+    fn default() -> Self {
+        Self {
+            music_volume: 0.6,
+            sfx_volume: 0.8,
+            muted: false,
+        }
+    }
+}
+
+impl AudioSettings {
+    pub fn music(&self) -> Volume {
+        if self.muted {
+            Volume::SILENT
+        } else {
+            Volume::Linear(self.music_volume.clamp(0.0, 1.0))
+        }
+    }
+
+    pub fn sfx(&self) -> Volume {
+        if self.muted {
+            Volume::SILENT
+        } else {
+            Volume::Linear(self.sfx_volume.clamp(0.0, 1.0))
+        }
+    }
+}
+
+/// Pide reproducir música en bucle (reemplaza la anterior).
+#[derive(Message, Debug, Clone)]
+pub struct MusicRequest {
+    pub path: String,
+}
+
+/// Pide detener la música.
+#[derive(Message, Debug, Clone, Default)]
+pub struct StopMusic;
+
+/// Pide reproducir un efecto corto.
+#[derive(Message, Debug, Clone)]
+pub struct SfxRequest {
+    pub path: String,
+    /// Multiplicador de volumen (1.0 = volumen normal de SFX).
+    pub gain: f32,
+}
+
+/// Entidad que reproduce la música actual.
+#[derive(Component, Debug)]
+pub struct MusicPlayer;
+
+/// Reloj de la canción actual, leído del sink de audio.
+#[derive(Resource, Debug, Default)]
+pub struct SongClock {
+    /// Posición de la canción en segundos (la da el audio).
+    pub position: f32,
+    /// Posición del frame anterior (para detectar un frame perdido).
+    pub previous: f32,
+    /// La canción está sonando.
+    pub playing: bool,
+}
+
+impl SongClock {
+    /// Diferencia entre frames: si es mayor que un frame típico, hubo salto.
+    pub fn delta(&self) -> f32 {
+        (self.position - self.previous).max(0.0)
+    }
+}
+
+pub struct AudioPlugin;
+
+impl Plugin for AudioPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<AudioSettings>()
+            .init_resource::<SongClock>()
+            .add_message::<MusicRequest>()
+            .add_message::<StopMusic>()
+            .add_message::<SfxRequest>()
+            .add_systems(
+                Update,
+                (
+                    handle_music_requests,
+                    handle_sfx_requests,
+                    update_song_clock,
+                )
+                    .run_if(in_state(AppState::InGame)),
+            );
+    }
+}
+
+fn handle_music_requests(
+    mut commands: Commands,
+    asset_server: Res<AssetServer>,
+    settings: Res<AudioSettings>,
+    mut requests: MessageReader<MusicRequest>,
+    mut stops: MessageReader<StopMusic>,
+    music: Query<Entity, With<MusicPlayer>>,
+) -> Result<(), bevy::ecs::error::BevyError> {
+    let mut latest: Option<String> = None;
+    for request in requests.read() {
+        latest = Some(request.path.clone());
+    }
+    let stop = stops.read().count() > 0;
+    if let Some(path) = latest {
+        for entity in &music {
+            commands.entity(entity).despawn();
+        }
+        commands.spawn((
+            MusicPlayer,
+            AudioPlayer::new(asset_server.load(path)),
+            PlaybackSettings::LOOP.with_volume(settings.music()),
+        ));
+    } else if stop {
+        for entity in &music {
+            commands.entity(entity).despawn();
+        }
+    }
+    Ok(())
+}
+
+fn handle_sfx_requests(
+    mut commands: Commands,
+    asset_server: Res<AssetServer>,
+    settings: Res<AudioSettings>,
+    mut requests: MessageReader<SfxRequest>,
+) {
+    for request in requests.read() {
+        let volume = settings.sfx();
+        let volume = match volume {
+            Volume::Linear(value) => Volume::Linear(value * request.gain),
+            other => other,
+        };
+        commands.spawn((
+            AudioPlayer::new(asset_server.load(request.path.clone())),
+            PlaybackSettings::DESPAWN.with_volume(volume),
+        ));
+    }
+}
+
+/// Lee la posición real del audio para que la lógica de ritmo use ese reloj.
+fn update_song_clock(sinks: Query<&AudioSink, With<MusicPlayer>>, mut clock: ResMut<SongClock>) {
+    let Ok(sink) = sinks.single() else {
+        clock.playing = false;
+        return;
+    };
+    clock.previous = clock.position;
+    clock.position = sink.position().as_secs_f32();
+    clock.playing = !sink.is_paused();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn muted_settings_are_silent() {
+        let settings = AudioSettings {
+            muted: true,
+            ..default()
+        };
+        assert_eq!(settings.music(), Volume::SILENT);
+        assert_eq!(settings.sfx(), Volume::SILENT);
+    }
+
+    #[test]
+    fn clock_delta_never_negative() {
+        let mut clock = SongClock {
+            position: 2.0,
+            previous: 1.5,
+            playing: true,
+        };
+        assert!((clock.delta() - 0.5).abs() < 1.0e-6);
+        clock.position = 1.0; // reinicio de canción
+        assert_eq!(clock.delta(), 0.0);
+    }
+}

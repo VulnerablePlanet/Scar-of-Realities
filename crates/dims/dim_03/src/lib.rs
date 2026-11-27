@@ -1,0 +1,341 @@
+//! Dimension 03: plataformas con física (kit de plataformas).
+//!
+//! Contrato de dimensión (ver `scar_core::dimension`):
+//! - sistemas filtrados por `in_state(CurrentDimension::Dim03)`,
+//! - assets en `OnEnter` dentro de `DimensionLifecycle::Load`,
+//! - entidades con `DespawnOnExit(InGameState::Dimension)`,
+//! - al completar se emite `DimensionCompleted` una sola vez.
+
+use bevy::prelude::*;
+use scar_core::dimension::{Dimension, DimensionLifecycle};
+use scar_core::messages::DimensionCompleted;
+use scar_core::states::{CurrentDimension, InGameState};
+use scar_kit_platforming::{
+    Goal, JumpState, Platform, PlatformPlayer, PlatformVelocity, PlatformingKitPlugin,
+};
+
+/// Posición de inicio del jugador.
+pub const START: Vec3 = Vec3::new(0.0, 6.0, 0.0);
+/// Extensión del plano de suelo.
+pub const GROUND_HALF: Vec3 = Vec3::new(12.0, 0.5, 4.0);
+/// Altura a la que se coloca la meta.
+pub const GOAL_HEIGHT: f32 = 5.0;
+/// Distancia a la meta para completar.
+pub const GOAL_RADIUS: f32 = 1.2;
+
+pub struct Dim03Plugin;
+
+impl Dimension for Dim03Plugin {
+    const ID: CurrentDimension = CurrentDimension::Dim03;
+
+    type Assets = Dim03Assets;
+
+    fn build(&self, app: &mut App) {
+        app.add_plugins(PlatformingKitPlugin::for_dimension(CurrentDimension::Dim03))
+            .init_resource::<Dim03Run>()
+            .add_systems(
+                OnEnter(CurrentDimension::Dim03),
+                spawn_dim03.in_set(DimensionLifecycle::Load),
+            )
+            .add_systems(
+                Update,
+                (dim03_fall_reset, dim03_reach_goal, dim03_timer)
+                    .chain()
+                    .run_if(in_state(CurrentDimension::Dim03)),
+            );
+    }
+}
+
+/// Handles fuertes de la dimensión: el contrato los suelta al salir.
+#[derive(Resource, Default)]
+pub struct Dim03Assets {
+    pub player_mesh: Option<Handle<Mesh>>,
+    pub player_material: Option<Handle<StandardMaterial>>,
+    pub platform_mesh: Option<Handle<Mesh>>,
+    pub platform_material: Option<Handle<StandardMaterial>>,
+    pub goal_mesh: Option<Handle<Mesh>>,
+    pub goal_material: Option<Handle<StandardMaterial>>,
+}
+
+/// Progreso de la partida actual.
+#[derive(Resource, Debug, Default)]
+pub struct Dim03Run {
+    pub elapsed: f32,
+    pub completed: bool,
+    pub falls: u32,
+}
+
+fn spawn_dim03(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut assets: ResMut<Dim03Assets>,
+) {
+    commands.insert_resource(Dim03Run::default());
+
+    assets.player_mesh = Some(meshes.add(Capsule3d::new(0.4, 0.9)));
+    assets.player_material = Some(materials.add(StandardMaterial {
+        base_color: Color::srgb(0.55, 0.22, 0.78),
+        ..default()
+    }));
+    assets.platform_mesh = Some(meshes.add(Cuboid::new(1.0, 1.0, 1.0)));
+    assets.platform_material = Some(materials.add(StandardMaterial {
+        base_color: Color::srgb(0.2, 0.55, 0.35),
+        ..default()
+    }));
+    assets.goal_mesh = Some(meshes.add(Sphere::new(1.0)));
+    assets.goal_material = Some(materials.add(StandardMaterial {
+        base_color: Color::srgb(1.0, 0.85, 0.2),
+        emissive: LinearRgba::new(2.5, 2.0, 0.3, 1.0),
+        ..default()
+    }));
+
+    commands.spawn((
+        Name::new("dim_03_root"),
+        Transform::default(),
+        DespawnOnExit(InGameState::Dimension),
+    ));
+    commands.spawn((
+        Name::new("dim_03_camera"),
+        Camera3d::default(),
+        Transform::from_xyz(0.0, 8.0, 18.0).looking_at(Vec3::new(0.0, 3.0, 0.0), Vec3::Y),
+        DespawnOnExit(InGameState::Dimension),
+    ));
+    commands.spawn((
+        Name::new("dim_03_light"),
+        DirectionalLight {
+            illuminance: 11_000.0,
+            ..default()
+        },
+        Transform::from_rotation(Quat::from_euler(EulerRot::XYZ, -0.7, 0.4, 0.0)),
+        DespawnOnExit(InGameState::Dimension),
+    ));
+
+    let (Some(platform_mesh), Some(platform_material)) = (
+        assets.platform_mesh.clone(),
+        assets.platform_material.clone(),
+    ) else {
+        return;
+    };
+
+    // Suelo.
+    commands.spawn((
+        Name::new("dim_03_ground"),
+        Platform {
+            half_extents: GROUND_HALF,
+        },
+        Mesh3d(platform_mesh.clone()),
+        MeshMaterial3d(platform_material.clone()),
+        Transform::from_xyz(0.0, 0.0, 0.0).with_scale(GROUND_HALF * 2.0),
+        DespawnOnExit(InGameState::Dimension),
+    ));
+
+    // Escalones de plataformas: suben hacia la meta.
+    let steps = [
+        (Vec3::new(3.0, 2.0, 0.0), Vec3::new(1.5, 0.3, 1.5)),
+        (Vec3::new(-2.5, 3.5, 0.0), Vec3::new(1.5, 0.3, 1.5)),
+        (Vec3::new(2.0, 5.0, 0.0), Vec3::new(1.5, 0.3, 1.5)),
+    ];
+    for (index, (position, half)) in steps.iter().enumerate() {
+        commands.spawn((
+            Name::new(format!("dim_03_platform_{index}")),
+            Platform {
+                half_extents: *half,
+            },
+            Mesh3d(platform_mesh.clone()),
+            MeshMaterial3d(platform_material.clone()),
+            Transform::from_translation(*position).with_scale(*half * 2.0),
+            DespawnOnExit(InGameState::Dimension),
+        ));
+    }
+
+    // Meta encima de la última plataforma.
+    if let (Some(goal_mesh), Some(goal_material)) =
+        (assets.goal_mesh.clone(), assets.goal_material.clone())
+    {
+        commands.spawn((
+            Name::new("dim_03_goal"),
+            Goal,
+            Mesh3d(goal_mesh),
+            MeshMaterial3d(goal_material),
+            Transform::from_xyz(6.0, GOAL_HEIGHT, 0.0),
+            DespawnOnExit(InGameState::Dimension),
+        ));
+    }
+
+    // Jugador.
+    let (Some(player_mesh), Some(player_material)) =
+        (assets.player_mesh.clone(), assets.player_material.clone())
+    else {
+        return;
+    };
+    commands.spawn((
+        Name::new("dim_03_player"),
+        PlatformPlayer,
+        PlatformVelocity::default(),
+        JumpState::default(),
+        Mesh3d(player_mesh),
+        MeshMaterial3d(player_material),
+        Transform::from_translation(START),
+        DespawnOnExit(InGameState::Dimension),
+    ));
+}
+
+/// Si el jugador cae del mapa se le recoloca en el inicio.
+fn dim03_fall_reset(
+    mut players: Query<(&mut Transform, &mut PlatformVelocity), With<PlatformPlayer>>,
+    mut run: ResMut<Dim03Run>,
+) {
+    for (mut transform, mut velocity) in &mut players {
+        if transform.translation.y < -10.0 {
+            transform.translation = START;
+            velocity.linear = Vec3::ZERO;
+            run.falls += 1;
+        }
+    }
+}
+
+/// Completa la dimensión al alcanzar la meta.
+fn dim03_reach_goal(
+    player: Query<&Transform, With<PlatformPlayer>>,
+    goal: Query<&Transform, With<Goal>>,
+    mut run: ResMut<Dim03Run>,
+    mut writer: MessageWriter<DimensionCompleted>,
+) {
+    if run.completed {
+        return;
+    }
+    let (Ok(player), Ok(goal)) = (player.single(), goal.single()) else {
+        return;
+    };
+    if player.translation.distance(goal.translation) > GOAL_RADIUS {
+        return;
+    }
+    run.completed = true;
+    writer.write(DimensionCompleted {
+        dimension: CurrentDimension::Dim03,
+        success: true,
+    });
+}
+
+fn dim03_timer(time: Res<Time>, mut run: ResMut<Dim03Run>) {
+    if !run.completed {
+        run.elapsed += time.delta_secs();
+    }
+}
+
+/// Punto de entrada para la app y para las pruebas de la dimensión aislada.
+pub fn register(app: &mut App) {
+    scar_core::dimension::add_dimension::<Dim03Plugin>(app);
+    Dim03Plugin.build(app);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::state::app::StatesPlugin;
+    use scar_core::input::{KeyboardActionPlugin, PlayerActions};
+    use scar_core::states::AppState;
+
+    fn headless_app() -> App {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .add_plugins(StatesPlugin)
+            .add_plugins(KeyboardActionPlugin)
+            .init_resource::<ButtonInput<KeyCode>>()
+            .insert_resource(Time::<Fixed>::from_hz(60.0))
+            .init_resource::<Time>()
+            .add_message::<DimensionCompleted>()
+            .add_plugins(AssetPlugin::default())
+            .init_asset::<Mesh>()
+            .init_asset::<StandardMaterial>()
+            .init_state::<AppState>()
+            .add_sub_state::<InGameState>()
+            .add_sub_state::<CurrentDimension>();
+        register(&mut app);
+        app
+    }
+
+    fn enter_dim03(app: &mut App) {
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::InGame);
+        app.update();
+        app.world_mut()
+            .resource_mut::<NextState<InGameState>>()
+            .set(InGameState::Dimension);
+        app.update();
+        app.world_mut()
+            .resource_mut::<NextState<CurrentDimension>>()
+            .set(CurrentDimension::Dim03);
+        app.update();
+    }
+
+    #[test]
+    fn entering_spawns_player_platforms_and_goal() {
+        let mut app = headless_app();
+        enter_dim03(&mut app);
+        let players = app
+            .world_mut()
+            .query_filtered::<Entity, With<PlatformPlayer>>()
+            .iter(app.world())
+            .count();
+        assert_eq!(players, 1);
+        let platforms = app
+            .world_mut()
+            .query_filtered::<Entity, With<Platform>>()
+            .iter(app.world())
+            .count();
+        assert_eq!(platforms, 4, "suelo + 3 escalones");
+        let goals = app
+            .world_mut()
+            .query_filtered::<Entity, With<Goal>>()
+            .iter(app.world())
+            .count();
+        assert_eq!(goals, 1);
+    }
+
+    #[test]
+    fn reaching_goal_completes_once() {
+        let mut app = headless_app();
+        enter_dim03(&mut app);
+        {
+            let goal = app
+                .world_mut()
+                .query_filtered::<&Transform, With<Goal>>()
+                .single(app.world())
+                .unwrap()
+                .translation;
+            let mut player = app
+                .world_mut()
+                .query_filtered::<&mut Transform, With<PlatformPlayer>>()
+                .single_mut(app.world_mut())
+                .unwrap();
+            player.translation = goal;
+        }
+        app.update();
+        app.update();
+        assert!(app.world().resource::<Dim03Run>().completed);
+        let messages = app.world().resource::<Messages<DimensionCompleted>>();
+        assert_eq!(messages.len(), 1, "debe emitirse una sola vez");
+    }
+
+    #[test]
+    fn leaving_releases_assets_and_entities() {
+        let mut app = headless_app();
+        enter_dim03(&mut app);
+        app.world_mut()
+            .resource_mut::<NextState<InGameState>>()
+            .set(InGameState::Hub);
+        app.update();
+        app.update();
+        assert!(app.world().get_resource::<Dim03Assets>().is_none());
+        let players = app
+            .world_mut()
+            .query_filtered::<Entity, With<PlatformPlayer>>()
+            .iter(app.world())
+            .count();
+        assert_eq!(players, 0);
+        let _ = app.world().get_resource::<PlayerActions>();
+    }
+}

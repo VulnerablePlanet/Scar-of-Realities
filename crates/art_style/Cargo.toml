@@ -1,0 +1,13 @@
+[package]
+name = "scar_art_style"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+bevy = { workspace = true, features = ["bevy_asset", "bevy_image", "bevy_shader", "bevy_pbr", "bevy_render", "bevy_color"] }
+scar_core = { workspace = true }
+serde = { workspace = true }
+ron = { workspace = true }

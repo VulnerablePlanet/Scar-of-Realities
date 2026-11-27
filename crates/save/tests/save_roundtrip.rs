@@ -1,0 +1,210 @@
+//! Tests de guardado: migraciones en cadena, saves corruptos, escritura atómica y ciclo ECS.
+
+use bevy::prelude::*;
+use bevy::state::app::StatesPlugin;
+use scar_core::messages::{DimensionCompleted, EchoId, EchoUnlocked, PlayerModifiers};
+use scar_core::states::{AppState, CurrentDimension, DimensionId};
+use scar_save::data::{CURRENT_SCHEMA, DimensionProgress, EchoKey, SaveData};
+use scar_save::{
+    CurrentSave, SaveError, SaveLoaded, SavePlugin, SaveSettings, migrate_and_parse,
+    migrate_and_parse_with, read_save_from, to_ron, write_save,
+};
+
+fn sample_save() -> SaveData {
+    let mut save = SaveData {
+        schema_version: CURRENT_SCHEMA,
+        playtime_seconds: 123.5,
+        ..Default::default()
+    };
+    save.dimension_mut(DimensionId::Dim04).completed = true;
+    save.dimension_mut(DimensionId::Dim04).times_completed = 2;
+    save
+}
+
+fn temp_save_dir(suffix: &str) -> std::path::PathBuf {
+    std::env::temp_dir().join(format!(
+        "scar_save_test_{}_{}_{}",
+        std::process::id(),
+        suffix,
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    ))
+}
+
+#[test]
+fn ron_roundtrip_preserves_data() {
+    let original = sample_save();
+    let text = to_ron(&original).unwrap();
+    let parsed = migrate_and_parse(&text).unwrap();
+    assert_eq!(parsed, original);
+}
+
+#[test]
+fn old_save_without_version_is_migrated_to_current() {
+    // Save "antiguo": sin schema_version, tupla en [f32; 3] y secuencia [] en BTreeSet.
+    let text = r#"(
+        player: (position: (1.0, 2.0, 3.0), last_dimension: Some(Dim01)),
+        echoes: (unlocked: []),
+        dimensions: [
+            (dimension: Dim01, completed: true, times_completed: 1, best_time_seconds: Some(42.0), best_score: 10),
+        ],
+        playtime_seconds: 60.0,
+    )"#;
+    let data = migrate_and_parse(text).unwrap();
+    assert_eq!(data.schema_version, CURRENT_SCHEMA);
+    assert_eq!(data.player.position, [1.0, 2.0, 3.0]);
+    assert_eq!(data.dimensions.len(), 1);
+}
+
+#[test]
+fn future_version_is_rejected_not_migrated_backwards() {
+    let text = ron::ser::to_string_pretty(
+        &SaveData {
+            schema_version: CURRENT_SCHEMA + 1,
+            ..Default::default()
+        },
+        ron::ser::PrettyConfig::default(),
+    )
+    .unwrap();
+    match migrate_and_parse(&text) {
+        Err(SaveError::FutureVersion { found, current }) => {
+            assert_eq!(found, CURRENT_SCHEMA + 1);
+            assert_eq!(current, CURRENT_SCHEMA);
+        }
+        other => panic!("se esperaba FutureVersion, fue {other:?}"),
+    }
+}
+
+#[test]
+fn corrupt_save_returns_error_instead_of_panicking() {
+    let result = migrate_and_parse("esto no es ron {{{");
+    assert!(matches!(result, Err(SaveError::Corrupt(_))));
+}
+
+#[test]
+fn chained_migrations_upgrade_v1_to_v3() {
+    fn migrate_1_to_2(text: &str) -> Result<String, SaveError> {
+        Ok(text.replace("playtime_seconds: 10.0", "playtime_seconds: 20.0"))
+    }
+    fn migrate_2_to_3(text: &str) -> Result<String, SaveError> {
+        Ok(text.replace("playtime_seconds: 20.0", "playtime_seconds: 30.0"))
+    }
+
+    let v1 = r#"(
+        schema_version: 1,
+        player: (position: (0.0, 0.0, 0.0), last_dimension: None),
+        echoes: (unlocked: []),
+        dimensions: [],
+        playtime_seconds: 10.0,
+    )"#;
+    let migrations: [scar_save::Migration; 2] = [migrate_1_to_2, migrate_2_to_3];
+    let migrated = migrate_and_parse_with(v1, 3, &migrations).unwrap();
+    assert_eq!(migrated.schema_version, 3);
+    assert_eq!(migrated.playtime_seconds, 30.0);
+}
+
+#[test]
+fn missing_migration_returns_error() {
+    let v1 = r#"(
+        schema_version: 1,
+        player: (position: (0.0, 0.0, 0.0), last_dimension: None),
+        echoes: (unlocked: []),
+        dimensions: [],
+        playtime_seconds: 10.0,
+    )"#;
+    let result = migrate_and_parse_with(v1, 2, &[]);
+    assert!(matches!(result, Err(SaveError::MissingMigration(1, 2))));
+}
+
+#[test]
+fn write_is_atomic_and_readable() {
+    let dir = temp_save_dir("atomic");
+    let settings = SaveSettings {
+        directory: dir.clone(),
+        ..Default::default()
+    };
+    let save = sample_save();
+    let path = write_save(&settings, &save).unwrap();
+    assert!(path.exists());
+    // No queda el archivo temporal.
+    assert!(!path.with_extension("ron.tmp").exists());
+    let read = read_save_from(&path).unwrap().unwrap();
+    assert_eq!(read, save);
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn missing_save_is_none_not_error() {
+    let path = std::env::temp_dir().join("scar_save_que_no_existe.ron");
+    std::fs::remove_file(&path).ok();
+    assert!(read_save_from(&path).unwrap().is_none());
+}
+
+#[test]
+fn progress_per_dimension_serializes() {
+    let progress = DimensionProgress {
+        dimension: DimensionId::Dim04,
+        completed: true,
+        times_completed: 3,
+        best_time_seconds: Some(31.2),
+        best_score: 900,
+    };
+    let text = ron::ser::to_string(&progress).unwrap();
+    let back: DimensionProgress = ron::from_str(&text).unwrap();
+    assert_eq!(back, progress);
+}
+
+#[test]
+fn ecs_autosave_and_reload_restores_progress_and_echoes() {
+    let dir = temp_save_dir("ecs_autosave");
+
+    let build_app = |directory: std::path::PathBuf| {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .add_plugins(StatesPlugin)
+            .init_state::<AppState>()
+            .init_resource::<PlayerModifiers>()
+            .insert_resource(SaveSettings {
+                directory,
+                ..Default::default()
+            })
+            .add_plugins(SavePlugin);
+        app
+    };
+
+    {
+        let mut app = build_app(dir.clone());
+        app.update();
+        app.world_mut().write_message(DimensionCompleted {
+            dimension: CurrentDimension::Dim04,
+            success: true,
+        });
+        app.world_mut().write_message(EchoUnlocked {
+            echo: EchoId::SlowTime,
+        });
+        app.update();
+        app.update();
+
+        let current = app.world().resource::<CurrentSave>().data.as_ref().unwrap();
+        assert!(current.dimension(DimensionId::Dim04).unwrap().completed);
+        assert!(current.echoes.contains(EchoKey::SlowTime));
+    }
+
+    {
+        let mut app = build_app(dir.clone());
+        app.update();
+        let current = app.world().resource::<CurrentSave>().data.as_ref().unwrap();
+        assert!(current.dimension(DimensionId::Dim04).unwrap().completed);
+        assert!(current.echoes.contains(EchoKey::SlowTime));
+        assert!(
+            app.world().resource::<PlayerModifiers>().slow_time,
+            "al recargar el save deben aplicarse los Ecos a PlayerModifiers"
+        );
+        let loaded = app.world().resource::<Messages<SaveLoaded>>();
+        assert!(!loaded.is_empty());
+    }
+
+    std::fs::remove_dir_all(dir).ok();
+}

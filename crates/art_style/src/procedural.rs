@@ -1,0 +1,166 @@
+//! Geometría procedural surrealista y texturas pictóricas generadas en CPU.
+//!
+//! Las mallas se construyen de forma determinista a partir de una semilla para que
+//! `LOD0` y `LOD1` compartan silueta y puedan instanciarse con un único `Handle<Mesh>`.
+//! Para texturas en disco del pipeline de producción, `scar_app` habilita `ktx2`
+//! y `basis-universal` (compresión BCn/ASTC); aquí se generan texturas de pinceladas
+//! en memoria para no depender de archivos binarios en prototipos ni tests headless.
+
+use bevy::asset::RenderAssetUsages;
+use bevy::mesh::{Indices, PrimitiveTopology};
+use bevy::prelude::*;
+use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use std::f32::consts::TAU;
+
+/// Genera un monolito/pilar surrealista determinista con torsión y lóbulos radiales.
+///
+/// La misma `seed` produce la misma silueta a distintas resoluciones (`radial_segments`,
+/// `height_rings`), lo que permite emparejar `LOD0` y `LOD1` en `VisibilityRange`.
+pub fn surreal_pillar_mesh(
+    seed: u32,
+    radial_segments: u32,
+    height_rings: u32,
+    radius: f32,
+    height: f32,
+) -> Mesh {
+    let radial = radial_segments.max(3);
+    let rings = height_rings.max(2);
+    let base_radius = radius.max(0.1);
+    let total_height = height.max(0.2);
+
+    let phase = (seed as f32) * 1.618_034;
+    let ring_stride = radial + 1;
+    let vertex_count = ((rings + 1) * ring_stride + 2) as usize;
+    let mut positions = Vec::with_capacity(vertex_count);
+    let mut uvs = Vec::with_capacity(vertex_count);
+
+    for ring in 0..=rings {
+        let v = ring as f32 / rings as f32;
+        let y = v * total_height;
+        // Estrechamiento orgánico hacia la cima y torsión helicoidal acotada.
+        let taper = 1.0 - 0.25 * v + 0.12 * (v * TAU + phase).sin();
+        let twist = v * 0.9 + phase * 0.25;
+
+        for seg in 0..=radial {
+            let u = seg as f32 / radial as f32;
+            let theta = u * TAU + twist;
+            // Lóbulos suaves con amplitud acotada (sección 5.1 de S1-bis) para mantener radios > 0.
+            let lobe = 0.16 * (theta * 3.0 + phase).sin() * (v * std::f32::consts::PI).sin()
+                + 0.08 * (theta * 5.0 - v * TAU + phase * 0.5).cos();
+            let r = (base_radius * taper * (1.0 + lobe)).max(base_radius * 0.25);
+
+            positions.push([r * theta.cos(), y, r * theta.sin()]);
+            uvs.push([u, v]);
+        }
+    }
+
+    let bottom_center_index = positions.len() as u32;
+    positions.push([0.0, 0.0, 0.0]);
+    uvs.push([0.5, 0.0]);
+
+    let top_center_index = positions.len() as u32;
+    positions.push([0.0, total_height, 0.0]);
+    uvs.push([0.5, 1.0]);
+
+    let mut indices = Vec::with_capacity((rings * radial * 6 + radial * 6) as usize);
+    for ring in 0..rings {
+        let row = ring * ring_stride;
+        let next_row = (ring + 1) * ring_stride;
+        for seg in 0..radial {
+            let a = row + seg;
+            let b = row + seg + 1;
+            let c = next_row + seg;
+            let d = next_row + seg + 1;
+
+            indices.extend_from_slice(&[a, c, b, b, c, d]);
+        }
+    }
+
+    // Tapas inferior y superior para mantener volumen cerrado sin costuras en el prepass.
+    let top_row = rings * ring_stride;
+    for seg in 0..radial {
+        indices.extend_from_slice(&[bottom_center_index, seg, seg + 1]);
+        indices.extend_from_slice(&[top_center_index, top_row + seg + 1, top_row + seg]);
+    }
+
+    let mut mesh = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    );
+    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, positions);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uvs);
+    mesh.insert_indices(Indices::U32(indices));
+    mesh.compute_smooth_normals();
+    mesh
+}
+
+/// Genera una textura tileable `Rgba8UnormSrgb` de pinceladas pictóricas deterministas.
+///
+/// Los valores se mantienen luminosos para modular `StandardMaterial::base_color_texture`
+/// sin apagar las paletas saturadas del estilo.
+pub fn painterly_brush_texture(size: u32, seed: u32) -> Image {
+    let side = size.max(4);
+    let phase = (seed as f32) * 0.73;
+    let mut pixels = Vec::with_capacity((side * side * 4) as usize);
+
+    for y in 0..side {
+        let v = y as f32 / side as f32;
+        for x in 0..side {
+            let u = x as f32 / side as f32;
+            // Frecuencias enteras en TAU garantizan tileado sin costuras en U y V.
+            let stroke = (u * TAU * 3.0 + (v * TAU * 2.0 + phase).sin() * 0.9 + phase).sin();
+            let cross = (v * TAU * 5.0 - u * TAU * 2.0 + phase * 1.3).cos();
+            let grain = ((u * TAU * 11.0 + v * TAU * 7.0 + phase).sin() * 43_758.547).fract() - 0.5;
+
+            let tone = (0.86 + 0.10 * stroke + 0.04 * cross + 0.03 * grain).clamp(0.68, 1.0);
+            let warm = (0.04 * stroke).clamp(-0.04, 0.04);
+
+            let r = ((tone + warm).clamp(0.0, 1.0) * 255.0) as u8;
+            let g = (tone.clamp(0.0, 1.0) * 255.0) as u8;
+            let b = ((tone - warm).clamp(0.0, 1.0) * 255.0) as u8;
+            pixels.extend_from_slice(&[r, g, b, 255]);
+        }
+    }
+
+    Image::new(
+        Extent3d {
+            width: side,
+            height: side,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        pixels,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::default(),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn surreal_pillar_is_deterministic_and_lod1_is_lighter() {
+        let lod0_a = surreal_pillar_mesh(7, 24, 16, 1.6, 8.0);
+        let lod0_b = surreal_pillar_mesh(7, 24, 16, 1.6, 8.0);
+        let lod1 = surreal_pillar_mesh(7, 8, 6, 1.6, 8.0);
+
+        assert_eq!(lod0_a.count_vertices(), lod0_b.count_vertices());
+        assert!(lod0_a.count_vertices() > lod1.count_vertices());
+        assert!(lod0_a.attribute(Mesh::ATTRIBUTE_NORMAL).is_some());
+        assert!(lod1.attribute(Mesh::ATTRIBUTE_NORMAL).is_some());
+        assert_eq!(
+            lod0_a.attribute(Mesh::ATTRIBUTE_POSITION).unwrap().len(),
+            lod0_a.count_vertices()
+        );
+    }
+
+    #[test]
+    fn painterly_texture_has_expected_dimensions_and_is_deterministic() {
+        let tex_a = painterly_brush_texture(32, 4);
+        let tex_b = painterly_brush_texture(32, 4);
+        assert_eq!(tex_a.width(), 32);
+        assert_eq!(tex_a.height(), 32);
+        assert_eq!(tex_a.data, tex_b.data);
+    }
+}

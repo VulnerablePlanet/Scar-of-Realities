@@ -1,0 +1,15 @@
+[package]
+name = "skein_spike"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "skein_spike"
+path = "src/main.rs"
+
+[dependencies]
+bevy = { workspace = true, features = ["3d", "png", "bevy_winit", "x11", "wayland", "bevy_gltf", "bevy_world_serialization"] }
+bevy_skein = { workspace = true }

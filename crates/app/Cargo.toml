@@ -1,0 +1,43 @@
+[package]
+name = "scar_app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "scar"
+path = "src/main.rs"
+
+[dependencies]
+bevy = { workspace = true, features = [
+    "3d", "ui", "audio", "bevy_winit", "x11", "wayland",
+    "png", "ktx2", "basis-universal", "vorbis", "file_watcher", "serialize",
+    "keyboard", "mouse", "gamepad", "default_font",
+] }
+scar_core = { workspace = true }
+scar_hub = { workspace = true }
+scar_art_style = { workspace = true }
+scar_ui = { workspace = true }
+scar_audio = { workspace = true }
+scar_save = { workspace = true }
+scar_dim_01 = { workspace = true }
+scar_kit_combat = { workspace = true }
+scar_dim_02 = { workspace = true }
+scar_dim_03 = { workspace = true }
+scar_dim_04 = { workspace = true }
+scar_dim_05 = { workspace = true }
+scar_dim_06 = { workspace = true }
+scar_dim_07 = { workspace = true }
+scar_dim_08 = { workspace = true }
+scar_dim_09 = { workspace = true }
+scar_dim_10 = { workspace = true }
+
+[features]
+default = []
+dynamic_linking = ["bevy/dynamic_linking"]
+tracy = ["bevy/trace_tracy"]
+
+[dev-dependencies]
+image = { version = "0.25.10", default-features = false, features = ["png"] }

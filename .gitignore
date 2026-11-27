@@ -1,0 +1,18 @@
+/target
+**/*.rs.bk
+*.pdb
+.DS_Store
+/assets/generated/
+# Salidas de spikes
+spike_results.txt
+rhythm_results.txt
+spike_*.log
+skein_results.txt
+
+# Artefactos de tests visuales (la referencia sí se versiona)
+target/visual/
+
+# Entorno y credenciales
+.env
+*.local.toml
+

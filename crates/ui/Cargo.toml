@@ -1,0 +1,11 @@
+[package]
+name = "scar_ui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+bevy = { workspace = true, features = ["bevy_ui", "bevy_text"] }
+scar_core = { workspace = true }

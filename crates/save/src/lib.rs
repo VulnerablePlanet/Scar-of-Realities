@@ -1,0 +1,382 @@
+//! Guardado versionado con migraciones. RON como formato por defecto.
+//!
+//! Reglas:
+//! - El save es datos puros (`SaveData`) serializables: nunca se guardan entidades
+//!   ni handles de Bevy.
+//! - Cada cambio de esquema sube `CURRENT_SCHEMA` y añade una migración en
+//!   [`MIGRATIONS`]; un save viejo se migra en cadena hasta la versión actual.
+//! - Un save corrupto o de una versión futura NO tumba el juego: se devuelve
+//!   `SaveError` y la app continúa con un save vacío (decisión del llamador).
+//! - Escritura atómica: se escribe a `.tmp` y se renombra, para no dejar el save
+//!   a medias si el juego se cierra durante el guardado.
+
+use bevy::prelude::*;
+use scar_core::messages::{DimensionCompleted, DimensionFailed, EchoUnlocked, PlayerModifiers};
+use scar_core::states::AppState;
+use serde::Deserialize;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+pub mod data;
+
+pub use data::{CURRENT_SCHEMA, DimensionProgress, EchoKey, EchoSet, PlayerState, SaveData};
+
+/// Errores de guardado: recuperables, nunca panic.
+#[derive(Debug, thiserror::Error)]
+pub enum SaveError {
+    #[error("error de E/S en {path}: {source}")]
+    Io {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("save corrupto (no es RON válido): {0}")]
+    Corrupt(String),
+    #[error("save de una versión futura ({found}) frente a {current}; no se migra hacia atrás")]
+    FutureVersion { found: u32, current: u32 },
+    #[error("falta la migración de la versión {0} a la {1}")]
+    MissingMigration(u32, u32),
+}
+
+/// Migración de save: recibe el texto de la versión `n` y devuelve el de `n + 1`.
+///
+/// Opera sobre el texto (no sobre `ron::Value`) porque `ron::Value` no conserva
+/// los nombres de variantes de enum y corrompería saves con enums.
+pub type Migration = fn(&str) -> Result<String, SaveError>;
+
+/// Migraciones registradas: índice `i` migra de la versión `i + 1` a la `i + 2`.
+///
+/// Ejemplo de cómo se añade una en el futuro:
+/// ```ignore
+/// fn migrate_1_to_2(text: &str) -> Result<String, SaveError> { /* transformar */ Ok(text.into()) }
+/// // subir CURRENT_SCHEMA a 2 y añadir migrate_1_to_2 a la lista.
+/// ```
+pub const MIGRATIONS: &[Migration] = &[];
+
+pub struct SavePlugin;
+
+impl Plugin for SavePlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<SaveSettings>()
+            .init_resource::<CurrentSave>()
+            .add_message::<SaveRequested>()
+            .add_message::<SaveLoaded>()
+            .add_message::<DimensionCompleted>()
+            .add_message::<EchoUnlocked>()
+            .add_message::<DimensionFailed>()
+            .add_systems(Startup, load_save_on_startup)
+            .add_systems(
+                Update,
+                (
+                    track_game_events_for_save,
+                    handle_save_requests,
+                    handle_load_requests,
+                )
+                    .chain(),
+            );
+    }
+}
+
+/// Configuración de guardado y ranura activa.
+#[derive(Resource, Debug, Clone)]
+pub struct SaveSettings {
+    pub slot: u8,
+    pub schema_version: u32,
+    pub autosave_seconds: f32,
+    pub directory: PathBuf,
+    /// Permite desactivar la escritura en disco (p. ej. en tests sin E/S).
+    pub enabled: bool,
+}
+
+impl Default for SaveSettings {
+    fn default() -> Self {
+        Self {
+            slot: 0,
+            schema_version: CURRENT_SCHEMA,
+            autosave_seconds: 60.0,
+            directory: default_save_directory(),
+            enabled: true,
+        }
+    }
+}
+
+/// Directorio de saves por SO (junto al ejecutable si no hay carpeta de usuario).
+pub fn default_save_directory() -> PathBuf {
+    #[cfg(target_os = "windows")]
+    let base = std::env::var_os("APPDATA").map(PathBuf::from);
+    #[cfg(target_os = "macos")]
+    let base = std::env::var_os("HOME")
+        .map(|home| PathBuf::from(home).join("Library/Application Support"));
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let base = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share")));
+    #[cfg(not(any(target_os = "windows", target_os = "macos", unix)))]
+    let base: Option<PathBuf> = None;
+
+    base.unwrap_or_else(|| PathBuf::from("."))
+        .join("ScarOfRealities")
+        .join("saves")
+}
+
+impl SaveSettings {
+    /// Ruta del save del slot actual.
+    pub fn save_path(&self) -> PathBuf {
+        self.directory.join(format!("slot_{}.ron", self.slot))
+    }
+}
+
+/// Pide guardar el estado actual del juego (lo escribe el dueño de los datos).
+#[derive(Message, Debug, Clone)]
+pub struct SaveRequested(pub SaveData);
+
+/// Resultado de una carga.
+#[derive(Message, Debug, Clone)]
+pub enum SaveLoaded {
+    Ok(SaveData),
+    Empty,
+    Failed(String),
+}
+
+/// Estado vivo del save que otros crates pueden leer.
+#[derive(Resource, Debug, Default)]
+pub struct CurrentSave {
+    pub data: Option<SaveData>,
+}
+
+/// Serializa un save a RON.
+pub fn to_ron(data: &SaveData) -> Result<String, SaveError> {
+    ron::ser::to_string_pretty(data, ron::ser::PrettyConfig::default())
+        .map_err(|error| SaveError::Corrupt(error.to_string()))
+}
+
+/// Escribe el save de forma atómica (tmp + rename).
+pub fn write_save(settings: &SaveSettings, data: &SaveData) -> Result<PathBuf, SaveError> {
+    let path = settings.save_path();
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|source| SaveError::Io {
+            path: parent.to_path_buf(),
+            source,
+        })?;
+    }
+    let text = to_ron(data)?;
+    let tmp = path.with_extension("ron.tmp");
+    fs::write(&tmp, text).map_err(|source| SaveError::Io {
+        path: tmp.clone(),
+        source,
+    })?;
+    fs::rename(&tmp, &path).map_err(|source| SaveError::Io {
+        path: path.clone(),
+        source,
+    })?;
+    Ok(path)
+}
+
+/// Lee y migra un save. `Ok(None)` si el archivo no existe.
+pub fn read_save(settings: &SaveSettings) -> Result<Option<SaveData>, SaveError> {
+    read_save_from(&settings.save_path())
+}
+
+/// Lee y migra un save de una ruta concreta (testeable sin sistema de archivos global).
+pub fn read_save_from(path: &Path) -> Result<Option<SaveData>, SaveError> {
+    if !path.exists() {
+        return Ok(None);
+    }
+    let text = fs::read_to_string(path).map_err(|source| SaveError::Io {
+        path: path.to_path_buf(),
+        source,
+    })?;
+    migrate_and_parse(&text).map(Some)
+}
+
+/// Sonda tolerante: solo lee `schema_version` e ignora el resto de campos.
+///
+/// RON deserializa el resto del struct por nombre, así que los campos que
+/// falten o sobren no importan aquí.
+#[derive(Deserialize)]
+struct VersionProbe {
+    #[serde(default)]
+    schema_version: u32,
+}
+
+/// Versión de un save: la declarada o, si no hay, la primera versionada.
+pub fn save_version(text: &str) -> Result<u32, SaveError> {
+    let probe: VersionProbe =
+        ron::from_str(text).map_err(|error| SaveError::Corrupt(error.to_string()))?;
+    Ok(if probe.schema_version == 0 {
+        1
+    } else {
+        probe.schema_version
+    })
+}
+
+/// Aplica migraciones en cadena y deserializa al esquema actual.
+pub fn migrate_and_parse(text: &str) -> Result<SaveData, SaveError> {
+    migrate_and_parse_with(text, CURRENT_SCHEMA, MIGRATIONS)
+}
+
+/// Aplica una cadena explícita de migraciones hasta `current_schema`.
+pub fn migrate_and_parse_with(
+    text: &str,
+    current_schema: u32,
+    migrations: &[Migration],
+) -> Result<SaveData, SaveError> {
+    let found = save_version(text)?;
+    if found > current_schema {
+        return Err(SaveError::FutureVersion {
+            found,
+            current: current_schema,
+        });
+    }
+
+    let mut text = text.to_owned();
+    let mut version = found;
+    while version < current_schema {
+        let migration = migrations
+            .get(version as usize - 1)
+            .ok_or(SaveError::MissingMigration(version, version + 1))?;
+        text = migration(&text)?;
+        version += 1;
+    }
+
+    let mut data: SaveData =
+        ron::from_str(&text).map_err(|error| SaveError::Corrupt(error.to_string()))?;
+    // Se normaliza la versión al esquema actual tras migrar.
+    data.schema_version = current_schema;
+    Ok(data)
+}
+
+fn empty_save() -> SaveData {
+    SaveData {
+        schema_version: CURRENT_SCHEMA,
+        ..default()
+    }
+}
+
+fn apply_loaded_save(
+    settings: &SaveSettings,
+    current: &mut CurrentSave,
+    modifiers: &mut Option<ResMut<PlayerModifiers>>,
+    loaded: &mut MessageWriter<SaveLoaded>,
+) {
+    if !settings.enabled {
+        current.data = Some(empty_save());
+        loaded.write(SaveLoaded::Empty);
+        return;
+    }
+    match read_save(settings) {
+        Ok(Some(data)) => {
+            if let Some(mods) = modifiers.as_deref_mut() {
+                for echo in data.echoes.iter_ids() {
+                    mods.apply(echo);
+                }
+            }
+            current.data = Some(data.clone());
+            loaded.write(SaveLoaded::Ok(data));
+        }
+        Ok(None) => {
+            current.data = Some(empty_save());
+            loaded.write(SaveLoaded::Empty);
+        }
+        Err(error) => {
+            // Un save roto no tumba el juego.
+            tracing::error!("save no cargado: {error}");
+            current.data = Some(empty_save());
+            loaded.write(SaveLoaded::Failed(error.to_string()));
+        }
+    }
+}
+
+fn load_save_on_startup(
+    settings: Res<SaveSettings>,
+    mut current: ResMut<CurrentSave>,
+    mut modifiers: Option<ResMut<PlayerModifiers>>,
+    mut loaded: MessageWriter<SaveLoaded>,
+) {
+    apply_loaded_save(&settings, &mut current, &mut modifiers, &mut loaded);
+}
+
+fn track_game_events_for_save(
+    mut completed: MessageReader<DimensionCompleted>,
+    mut unlocked: MessageReader<EchoUnlocked>,
+    mut failed: MessageReader<DimensionFailed>,
+    time: Option<Res<Time>>,
+    app_state: Option<Res<State<AppState>>>,
+    mut current: ResMut<CurrentSave>,
+    mut requests: MessageWriter<SaveRequested>,
+) {
+    let data = current.data.get_or_insert_with(empty_save);
+
+    if let Some(time) = time
+        && app_state
+            .as_ref()
+            .is_some_and(|state| *state.get() == AppState::InGame)
+    {
+        data.playtime_seconds += time.delta_secs_f64();
+    }
+
+    let mut dirty = false;
+
+    for done in completed.read() {
+        let dim_id = done.dimension.id();
+        data.player.last_dimension = Some(dim_id);
+        if done.success {
+            let progress = data.dimension_mut(dim_id);
+            progress.completed = true;
+            progress.times_completed += 1;
+        }
+        dirty = true;
+    }
+
+    for echo in unlocked.read() {
+        if data.echoes.unlock(echo.echo) {
+            dirty = true;
+        }
+    }
+
+    for _failure in failed.read() {
+        // Principio de aislamiento de fallos: autoguardar antes de volver al Hub.
+        dirty = true;
+    }
+
+    if dirty {
+        requests.write(SaveRequested(data.clone()));
+    }
+}
+
+fn handle_save_requests(
+    mut requests: MessageReader<SaveRequested>,
+    settings: Res<SaveSettings>,
+    mut current: ResMut<CurrentSave>,
+) {
+    for request in requests.read() {
+        current.data = Some(request.0.clone());
+        if !settings.enabled {
+            continue;
+        }
+        match write_save(&settings, &request.0) {
+            Ok(path) => {
+                tracing::info!("save escrito en {}", path.display());
+            }
+            Err(error) => tracing::error!("no se pudo guardar: {error}"),
+        }
+    }
+}
+
+fn handle_load_requests(
+    mut initialized: Local<bool>,
+    settings: Res<SaveSettings>,
+    mut current: ResMut<CurrentSave>,
+    mut modifiers: Option<ResMut<PlayerModifiers>>,
+    mut loaded: MessageWriter<SaveLoaded>,
+) {
+    // En el primer frame, `Startup` ya cargó el save; evitar doble lectura.
+    if !*initialized {
+        *initialized = true;
+        return;
+    }
+    if !settings.is_changed() {
+        return;
+    }
+    apply_loaded_save(&settings, &mut current, &mut modifiers, &mut loaded);
+}

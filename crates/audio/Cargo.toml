@@ -1,0 +1,11 @@
+[package]
+name = "scar_audio"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+bevy = { workspace = true, features = ["bevy_audio", "vorbis"] }
+scar_core = { workspace = true }

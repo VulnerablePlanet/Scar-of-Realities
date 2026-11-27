@@ -1,0 +1,35 @@
+[advisories]
+version = 2
+yanked = "warn"
+
+[licenses]
+version = 2
+# Licencias permisivas permitidas. LicenseRef-Proprietary cubre los crates propios.
+allow = [
+    "MIT",
+    "MIT-0",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    "Zlib",
+    "CC0-1.0",
+    "OFL-1.1",
+    "MPL-2.0",
+    "LGPL-2.1-only",
+    "LicenseRef-Proprietary",
+]
+confidence-threshold = 0.9
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# Las dependencias path del workspace usan "*": son internas y versionadas juntas.
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

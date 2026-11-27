@@ -1,0 +1,17 @@
+[package]
+name = "style_spike"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "style_spike"
+path = "src/main.rs"
+
+[dependencies]
+bevy = { workspace = true, features = [
+    "3d", "bevy_winit", "x11", "wayland", "png", "default_font",
+] }
+scar_art_style = { workspace = true }

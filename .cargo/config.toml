@@ -1,0 +1,10 @@
+[alias]
+xtask = "run -p xtask --"
+t = "nextest run"
+
+[env]
+RUST_BACKTRACE = "1"
+
+# Linker rapido: se configura en CI (mold en Linux, lld-link en Windows) con
+# RUSTFLAGS para no romper builds locales sin linker instalado.
+# Ejemplo Linux: -C link-arg=-fuse-ld=mold
