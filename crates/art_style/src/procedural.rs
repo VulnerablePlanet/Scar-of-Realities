@@ -28,7 +28,8 @@ pub fn surreal_pillar_mesh(
     let base_radius = radius.max(0.1);
     let total_height = height.max(0.2);
 
-    let phase = (seed as f32) * 1.618_034;
+    // Razón áurea: reparte la fase de la semilla sin patrones repetidos.
+    let phase = (seed as f32) * std::f32::consts::GOLDEN_RATIO;
     let ring_stride = radial + 1;
     let vertex_count = ((rings + 1) * ring_stride + 2) as usize;
     let mut positions = Vec::with_capacity(vertex_count);
