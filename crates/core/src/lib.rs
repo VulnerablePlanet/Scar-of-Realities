@@ -1,17 +1,18 @@
-//! NÃºcleo compartido del juego: estados, contrato de dimensiÃ³n, mensajes y errores.
+//! NÃƒÂºcleo compartido del juego: estados, contrato de dimensiÃƒÂ³n, mensajes y errores.
 //!
-//! Regla de dependencias: este crate no depende de ningÃºn otro crate del workspace.
+//! Regla de dependencias: este crate no depende de ningÃƒÂºn otro crate del workspace.
 
 pub mod dimension;
 pub mod errors;
 pub mod input;
 pub mod messages;
 pub mod noise;
+pub mod plugins;
 pub mod states;
 
 use bevy::prelude::*;
 
-/// Reexportaciones de uso comÃºn para los crates de juego.
+/// Reexportaciones de uso comÃƒÂºn para los crates de juego.
 pub mod prelude {
     pub use crate::dimension::{Dimension, DimensionCleanup, DimensionRoot, add_dimension};
     pub use crate::errors::GameError;
@@ -20,6 +21,7 @@ pub mod prelude {
         DimensionCompleted, DimensionFailed, DockPrompt, EchoId, EchoUnlocked, PlayerModifiers,
     };
     pub use crate::noise::MultiverseNoise;
+    pub use crate::plugins::add_shared_plugin;
     pub use crate::states::{AppState, CurrentDimension, DimensionId, InGameState};
 }
 

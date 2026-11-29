@@ -1,16 +1,16 @@
-//! Dimensión 07: puzle deslizante discreto (kit de puzle).
+//! DimensiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n 07: puzle deslizante discreto (kit de puzle).
 //!
-//! Contrato de dimensión (ver `scar_core::dimension`):
+//! Contrato de dimensiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n (ver `scar_core::dimension`):
 //! - sistemas filtrados por `in_state(CurrentDimension::Dim07)`,
 //! - assets en `OnEnter` dentro de `DimensionLifecycle::Load`,
 //! - entidades con `DespawnOnExit(InGameState::Dimension)`,
 //! - al completar se emite `DimensionCompleted` una sola vez.
 //!
-//! Mecánica: el jugador se desplaza por una rejilla discreta empujando cajas
+//! MecÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡nica: el jugador se desplaza por una rejilla discreta empujando cajas
 //! hacia las metas. Las entradas se leen por flanco ascendente sobre
-//! [`PlayerActions`] y se encolan para consumir como máximo una orden por tick
-//! fijo. Si un empuje deja el puzle sin solución acotada, se avisa una vez con
-//! [`Dim07DeadlockDetected`], y la acción `Boost` reinicia el tablero.
+//! [`PlayerActions`] y se encolan para consumir como mÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡ximo una orden por tick
+//! fijo. Si un empuje deja el puzle sin soluciÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n acotada, se avisa una vez con
+//! [`Dim07DeadlockDetected`], y la acciÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n `Boost` reinicia el tablero.
 
 pub mod level;
 
@@ -18,14 +18,15 @@ use bevy::prelude::*;
 use scar_core::dimension::{Dimension, DimensionLifecycle, DimensionRoot};
 use scar_core::input::{PlayerAction, PlayerActions};
 use scar_core::messages::DimensionCompleted;
+use scar_core::plugins::add_shared_plugin;
 use scar_core::states::{CurrentDimension, InGameState};
 use scar_kit_puzzle::{Grid, PuzzleKitPlugin};
 use std::collections::VecDeque;
 
-/// Tamaño en unidades de mundo de cada casilla de la rejilla.
+/// TamaÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â±o en unidades de mundo de cada casilla de la rejilla.
 pub const TILE_SIZE: f32 = 2.0;
 
-/// Límite de estados explorados para detectar bloqueos irreversibles.
+/// LÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Âmite de estados explorados para detectar bloqueos irreversibles.
 pub const SOLVABILITY_MAX_STATES: usize = 10_000;
 
 const CRATE_HEIGHT_Y: f32 = TILE_SIZE * 0.39;
@@ -41,7 +42,7 @@ const DISCRETE_ACTIONS: [(PlayerAction, u8, Dim07Command); 5] = [
     (PlayerAction::Boost, 1 << 4, Dim07Command::Reset),
 ];
 
-/// Convierte coordenadas de rejilla `(x, y)` a posición 3D centrada en `(0.0, height_y, 0.0)`.
+/// Convierte coordenadas de rejilla `(x, y)` a posiciÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n 3D centrada en `(0.0, height_y, 0.0)`.
 pub fn grid_to_world(grid: &Grid, x: usize, y: usize, height_y: f32) -> Vec3 {
     let half_w = grid.width.saturating_sub(1) as f32 * 0.5;
     let half_h = grid.height.saturating_sub(1) as f32 * 0.5;
@@ -50,7 +51,7 @@ pub fn grid_to_world(grid: &Grid, x: usize, y: usize, height_y: f32) -> Vec3 {
     Vec3::new(world_x, height_y, world_z)
 }
 
-/// Plugin principal de la dimensión 07.
+/// Plugin principal de la dimensiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n 07.
 pub struct Dim07Plugin;
 
 impl Dimension for Dim07Plugin {
@@ -59,8 +60,11 @@ impl Dimension for Dim07Plugin {
     type Assets = Dim07Assets;
 
     fn build(&self, app: &mut App) {
-        app.add_plugins(PuzzleKitPlugin::for_dimension(CurrentDimension::Dim07))
-            .init_resource::<Dim07Run>()
+        // El kit es compartido entre dimensiones: solo se instala una vez.
+        if !app.is_plugin_added::<PuzzleKitPlugin>() {
+            add_shared_plugin(app, PuzzleKitPlugin::for_dimension(CurrentDimension::Dim07));
+        }
+        app.init_resource::<Dim07Run>()
             .init_resource::<Dim07InputQueue>()
             .add_message::<Dim07DeadlockDetected>()
             .add_systems(
@@ -109,7 +113,7 @@ pub struct Dim07DeadlockDetected {
     pub player: (usize, usize),
 }
 
-/// Handles fuertes de la dimensión: el contrato los suelta al salir.
+/// Handles fuertes de la dimensiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n: el contrato los suelta al salir.
 #[derive(Resource, Default)]
 pub struct Dim07Assets {
     pub floor_mesh: Option<Handle<Mesh>>,
@@ -125,7 +129,7 @@ pub struct Dim07Assets {
     pub player_material: Option<Handle<StandardMaterial>>,
 }
 
-/// Estado lógico de la partida actual en la dimensión 07.
+/// Estado lÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³gico de la partida actual en la dimensiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n 07.
 #[derive(Resource, Debug, Default)]
 pub struct Dim07Run {
     pub level_name: String,
@@ -144,7 +148,7 @@ pub enum Dim07Command {
     Reset,
 }
 
-/// Cola de órdenes discretas con detección de flanco ascendente por acción.
+/// Cola de ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³rdenes discretas con detecciÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n de flanco ascendente por acciÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n.
 #[derive(Resource, Debug, Default)]
 pub struct Dim07InputQueue {
     pending: VecDeque<Dim07Command>,
@@ -152,7 +156,7 @@ pub struct Dim07InputQueue {
 }
 
 impl Dim07InputQueue {
-    /// Inicializa la máscara previa con las acciones ya pulsadas al entrar,
+    /// Inicializa la mÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡scara previa con las acciones ya pulsadas al entrar,
     /// evitando pasos fantasma en el primer frame.
     pub fn from_actions(actions: &PlayerActions) -> Self {
         let mut prev_pressed = 0u8;
@@ -167,7 +171,7 @@ impl Dim07InputQueue {
         }
     }
 
-    /// Cantidad de órdenes pendientes en cola.
+    /// Cantidad de ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³rdenes pendientes en cola.
     pub fn pending_len(&self) -> usize {
         self.pending.len()
     }
@@ -356,7 +360,7 @@ fn dim07_latch_input(actions: Option<Res<PlayerActions>>, mut queue: ResMut<Dim0
     queue.prev_pressed = current_pressed;
 }
 
-/// Consume como máximo una orden discreta por tick fijo y sincroniza la escena.
+/// Consume como mÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡ximo una orden discreta por tick fijo y sincroniza la escena.
 fn dim07_step_grid(
     mut queue: ResMut<Dim07InputQueue>,
     mut run: ResMut<Dim07Run>,
@@ -492,7 +496,7 @@ fn update_crate_material(
     }
 }
 
-/// Punto de entrada para la app y para las pruebas de la dimensión aislada.
+/// Punto de entrada para la app y para las pruebas de la dimensiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n aislada.
 pub fn register(app: &mut App) {
     scar_core::dimension::add_dimension::<Dim07Plugin>(app);
     Dim07Plugin.build(app);

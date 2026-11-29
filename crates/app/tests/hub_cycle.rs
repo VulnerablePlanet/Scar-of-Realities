@@ -11,7 +11,7 @@ use scar_core::states::{AppState, CurrentDimension, InGameState};
 use scar_hub::{HubPlugin, HubShip, Planet};
 use scar_kit_combat::Meteor;
 
-/// App mÃ­nima con los estados, el Hub y la dimensiÃ³n 1.
+/// App mÃnima con los estados, el Hub y la dimensiÃ³n 1.
 fn headless_app() -> App {
     let mut app = App::new();
     app.add_plugins(MinimalPlugins)
@@ -219,7 +219,7 @@ fn vertical_slice_dim04_completes_unlocks_echo_and_persists_save() {
     );
 
     // Completar dos dimensiones del anillo 0 abre el anillo 1.
-    // (Sin transiciÃ³n de estado: `spawn_hub` re-sembrarÃ­a el progreso desde el save.)
+    // (Sin transiciÃ³n de estado: `spawn_hub` re-sembrarÃa el progreso desde el save.)
     {
         let mut progress = app
             .world_mut()

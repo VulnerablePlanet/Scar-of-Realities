@@ -18,7 +18,7 @@ const HEIGHT: u32 = 360;
 const WARMUP_FRAMES: u32 = 300;
 /// Frames que se espera tras pedir la captura para que se escriba en disco.
 /// La espera es fija (no "si el archivo existe") porque un archivo de una
-/// ejecuciÃƒÂ³n anterior harÃƒÂ­a salir antes de que la captura estuviera lista.
+/// ejecuciÃƒÂ³n anterior harÃƒÂa salir antes de que la captura estuviera lista.
 const POST_CAPTURE_FRAMES: u32 = 30;
 /// Ruta de la imagen actual (artefacto, no versionada).
 /// Raíz del workspace: el binario corre con el directorio del paquete, no el
@@ -40,13 +40,13 @@ struct FrameCounter {
 }
 
 fn main() {
-    // Un resto de una ejecuciÃƒÂ³n anterior falsearÃƒÂ­a la espera.
+    // Un resto de una ejecuciÃƒÂ³n anterior falsearÃƒÂa la espera.
     std::fs::remove_file(actual_path()).ok();
 
     App::new()
         .add_plugins(
             DefaultPlugins
-                // Misma raÃƒÂ­z de assets que el juego (ver `plugins::workspace_asset_path`).
+                // Misma raÃƒÂz de assets que el juego (ver `plugins::workspace_asset_path`).
                 .set(AssetPlugin {
                     file_path: format!("{}/../../assets", env!("CARGO_MANIFEST_DIR")),
                     ..default()
@@ -74,7 +74,7 @@ fn setup_scene(
     mut materials: ResMut<Assets<StyleMaterial>>,
     style: Res<ArtStyle>,
 ) {
-    // CÃƒÂ¡mara fija: cualquier cambio aquÃƒÂ­ invalida la referencia.
+    // CÃƒÂ¡mara fija: cualquier cambio aquÃƒÂ invalida la referencia.
     commands.spawn((
         Camera3d::default(),
         Msaa::Off,

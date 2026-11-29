@@ -1,20 +1,21 @@
-//! Dimension 09: shooter de precisión (kit de combate, variante puntería).
+//! Dimension 09: shooter de precisiÃƒÆ’Ã‚Â³n (kit de combate, variante punterÃƒÆ’Ã‚Âa).
 //!
-//! Contrato de dimensión (ver `scar_core::dimension`):
+//! Contrato de dimensiÃƒÆ’Ã‚Â³n (ver `scar_core::dimension`):
 //! - sistemas filtrados por `in_state(CurrentDimension::Dim09)`,
 //! - assets en `OnEnter` dentro de `DimensionLifecycle::Load`,
 //! - entidades con `DespawnOnExit(InGameState::Dimension)`,
 //! - al completar se emite `DimensionCompleted` una sola vez.
 //!
-//! Mecánica propia frente a la dimensión 1 (arena): aquí cada disparo cuenta.
-//! La precisión es el criterio de victoria: se necesitan `TARGET_HITS` aciertos
-//! con una precisión mínima de `MIN_ACCURACY`; los fallos penalizan el
+//! MecÃƒÆ’Ã‚Â¡nica propia frente a la dimensiÃƒÆ’Ã‚Â³n 1 (arena): aquÃƒÆ’Ã‚Â cada disparo cuenta.
+//! La precisiÃƒÆ’Ã‚Â³n es el criterio de victoria: se necesitan `TARGET_HITS` aciertos
+//! con una precisiÃƒÆ’Ã‚Â³n mÃƒÆ’Ã‚Ânima de `MIN_ACCURACY`; los fallos penalizan el
 //! multiplicador y un impacto de meteoro en la nave termina la partida.
 
 use bevy::prelude::*;
 use scar_core::dimension::{Dimension, DimensionLifecycle};
 use scar_core::messages::DimensionCompleted;
 use scar_core::noise::MultiverseNoise;
+use scar_core::plugins::add_shared_plugin;
 use scar_core::states::{CurrentDimension, InGameState};
 use scar_kit_combat::{
     Bullet, CombatKitPlugin, FireCooldown, Health, Meteor, Player, SHIP_RADIUS, Velocity,
@@ -22,13 +23,13 @@ use scar_kit_combat::{
 
 /// Aciertos necesarios para completar.
 pub const TARGET_HITS: u32 = 12;
-/// Precisión mínima (aciertos / disparos) para que los aciertos cuenten.
+/// PrecisiÃƒÆ’Ã‚Â³n mÃƒÆ’Ã‚Ânima (aciertos / disparos) para que los aciertos cuenten.
 pub const MIN_ACCURACY: f32 = 0.6;
-/// Meteoros simultáneos.
+/// Meteoros simultÃƒÆ’Ã‚Â¡neos.
 pub const MAX_METEORS: usize = 5;
 /// Tiempo entre apariciones.
 pub const SPAWN_INTERVAL: f32 = 0.75;
-/// Radio del meteoro en esta dimensión (blancos pequeños = precisión).
+/// Radio del meteoro en esta dimensiÃƒÆ’Ã‚Â³n (blancos pequeÃƒÆ’Ã‚Â±os = precisiÃƒÆ’Ã‚Â³n).
 pub const TARGET_RADIUS: f32 = 0.55;
 /// Vida de cada blanco (un impacto exacto basta).
 pub const TARGET_HEALTH: i32 = 1;
@@ -41,7 +42,7 @@ impl Dimension for Dim09Plugin {
     type Assets = Dim09Assets;
 
     fn build(&self, app: &mut App) {
-        app.add_plugins(CombatKitPlugin::for_dimension(CurrentDimension::Dim09))
+        add_shared_plugin(app, CombatKitPlugin::for_dimension(CurrentDimension::Dim09))
             .init_resource::<Dim09Run>()
             .add_systems(
                 OnEnter(CurrentDimension::Dim09),
@@ -61,7 +62,7 @@ impl Dimension for Dim09Plugin {
     }
 }
 
-/// Handles fuertes de la dimensión: el contrato los suelta al salir.
+/// Handles fuertes de la dimensiÃƒÆ’Ã‚Â³n: el contrato los suelta al salir.
 #[derive(Resource, Default)]
 pub struct Dim09Assets {
     pub target_mesh: Option<Handle<Mesh>>,
@@ -70,23 +71,23 @@ pub struct Dim09Assets {
     pub ship_material: Option<Handle<StandardMaterial>>,
 }
 
-/// Estadísticas de precisión de la partida.
+/// EstadÃƒÆ’Ã‚Âsticas de precisiÃƒÆ’Ã‚Â³n de la partida.
 #[derive(Resource, Debug, Default)]
 pub struct Dim09Run {
     /// Disparos realizados.
     pub shots: u32,
     /// Aciertos.
     pub hits: u32,
-    /// Bancos destruidos que contaban (con precisión suficiente).
+    /// Bancos destruidos que contaban (con precisiÃƒÆ’Ã‚Â³n suficiente).
     pub scored_hits: u32,
-    /// El jugador chocó con un blanco.
+    /// El jugador chocÃƒÆ’Ã‚Â³ con un blanco.
     pub crashed: bool,
     pub finished: bool,
     pub spawn_timer: f32,
 }
 
 impl Dim09Run {
-    /// Precisión 0..1.
+    /// PrecisiÃƒÆ’Ã‚Â³n 0..1.
     pub fn accuracy(&self) -> f32 {
         if self.shots == 0 {
             return 0.0;
@@ -95,7 +96,7 @@ impl Dim09Run {
     }
 }
 
-/// Marcador del jugador de precisión.
+/// Marcador del jugador de precisiÃƒÆ’Ã‚Â³n.
 #[derive(Component, Debug, Default)]
 pub struct PrecisionShip;
 
@@ -158,7 +159,7 @@ fn spawn_dim09(
     ));
 }
 
-/// Blancos en movimiento lento; se mantienen como máximo `MAX_METEORS`.
+/// Blancos en movimiento lento; se mantienen como mÃƒÆ’Ã‚Â¡ximo `MAX_METEORS`.
 fn dim09_spawn_targets(
     mut commands: Commands,
     time: Res<Time>,
@@ -176,7 +177,7 @@ fn dim09_spawn_targets(
     else {
         return;
     };
-    // Posición determinista por tiempo; dificultad del ruido del multiverso.
+    // PosiciÃƒÆ’Ã‚Â³n determinista por tiempo; dificultad del ruido del multiverso.
     let phase = time.elapsed_secs() * 0.9;
     let radius_x = noise.scaled(6.0, 11.0);
     let position = Vec3::new(phase.cos() * radius_x, phase.sin() * 3.0, -8.0);
@@ -194,7 +195,7 @@ fn dim09_spawn_targets(
 /// Cuenta disparos y aciertos: un disparo es una entidad `Bullet` nueva.
 #[expect(
     clippy::type_complexity,
-    reason = "query de colisión con filtros With/Without; un alias con lifetimes no es SystemParam"
+    reason = "query de colisiÃƒÆ’Ã‚Â³n con filtros With/Without; un alias con lifetimes no es SystemParam"
 )]
 fn dim09_score_shots(
     mut commands: Commands,
@@ -263,7 +264,7 @@ fn dim09_check_completion(
     }
 }
 
-/// Punto de entrada para la app y para las pruebas de la dimensión aislada.
+/// Punto de entrada para la app y para las pruebas de la dimensiÃƒÆ’Ã‚Â³n aislada.
 pub fn register(app: &mut App) {
     scar_core::dimension::add_dimension::<Dim09Plugin>(app);
     Dim09Plugin.build(app);
@@ -336,7 +337,7 @@ mod tests {
         assert_eq!(
             empty.accuracy(),
             0.0,
-            "sin disparos no hay división por cero"
+            "sin disparos no hay divisiÃƒÆ’Ã‚Â³n por cero"
         );
     }
 

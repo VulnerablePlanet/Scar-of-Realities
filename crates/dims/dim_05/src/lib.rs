@@ -1,28 +1,29 @@
-//! Dimension 05: sigilo y visión (kit de sigilo).
+//! Dimension 05: sigilo y visiÃƒÆ’Ã‚Â³n (kit de sigilo).
 //!
-//! Contrato de dimensión (ver `scar_core::dimension`):
+//! Contrato de dimensiÃƒÆ’Ã‚Â³n (ver `scar_core::dimension`):
 //! - sistemas filtrados por `in_state(CurrentDimension::Dim05)`,
 //! - assets en `OnEnter` dentro de `DimensionLifecycle::Load`,
 //! - entidades con `DespawnOnExit(InGameState::Dimension)`,
 //! - al completar se emite `DimensionCompleted` una sola vez.
 //!
-//! Mecánica: el jugador cruza una sala patrullada por guardias con conos de
-//! visión. Usa coberturas para romper la línea de visión. Si un guardia lo
+//! MecÃƒÆ’Ã‚Â¡nica: el jugador cruza una sala patrullada por guardias con conos de
+//! visiÃƒÆ’Ã‚Â³n. Usa coberturas para romper la lÃƒÆ’Ã‚Ânea de visiÃƒÆ’Ã‚Â³n. Si un guardia lo
 //! descubre (medidor a 1.0) se falla; si llega a la meta sin ser visto, se completa.
 
 use bevy::prelude::*;
 use scar_core::dimension::{Dimension, DimensionLifecycle};
 use scar_core::messages::DimensionCompleted;
+use scar_core::plugins::add_shared_plugin;
 use scar_core::states::{CurrentDimension, InGameState};
 use scar_kit_stealth::{Cover, Guard, StealthKitPlugin, StealthPlayer, StealthState};
 
-/// Posición de inicio del jugador.
+/// PosiciÃƒÆ’Ã‚Â³n de inicio del jugador.
 pub const START: Vec3 = Vec3::new(0.0, 0.5, -10.0);
 /// Velocidad del jugador.
 pub const PLAYER_SPEED: f32 = 6.0;
 /// Distancia a la meta para completar.
 pub const GOAL_RADIUS: f32 = 1.2;
-/// Posición de la meta.
+/// PosiciÃƒÆ’Ã‚Â³n de la meta.
 pub const GOAL: Vec3 = Vec3::new(0.0, 0.5, 10.0);
 
 pub struct Dim05Plugin;
@@ -33,26 +34,29 @@ impl Dimension for Dim05Plugin {
     type Assets = Dim05Assets;
 
     fn build(&self, app: &mut App) {
-        app.add_plugins(StealthKitPlugin::for_dimension(CurrentDimension::Dim05))
-            .init_resource::<Dim05Run>()
-            .add_systems(
-                OnEnter(CurrentDimension::Dim05),
-                spawn_dim05.in_set(DimensionLifecycle::Load),
-            )
-            .add_systems(
-                FixedUpdate,
-                dim05_move.run_if(in_state(CurrentDimension::Dim05)),
-            )
-            .add_systems(
-                Update,
-                (dim05_check_seen, dim05_reach_goal)
-                    .chain()
-                    .run_if(in_state(CurrentDimension::Dim05)),
-            );
+        add_shared_plugin(
+            app,
+            StealthKitPlugin::for_dimension(CurrentDimension::Dim05),
+        )
+        .init_resource::<Dim05Run>()
+        .add_systems(
+            OnEnter(CurrentDimension::Dim05),
+            spawn_dim05.in_set(DimensionLifecycle::Load),
+        )
+        .add_systems(
+            FixedUpdate,
+            dim05_move.run_if(in_state(CurrentDimension::Dim05)),
+        )
+        .add_systems(
+            Update,
+            (dim05_check_seen, dim05_reach_goal)
+                .chain()
+                .run_if(in_state(CurrentDimension::Dim05)),
+        );
     }
 }
 
-/// Handles fuertes de la dimensión: el contrato los suelta al salir.
+/// Handles fuertes de la dimensiÃƒÆ’Ã‚Â³n: el contrato los suelta al salir.
 #[derive(Resource, Default)]
 pub struct Dim05Assets {
     pub player_mesh: Option<Handle<Mesh>>,
@@ -72,7 +76,7 @@ pub struct Dim05Run {
     pub elapsed: f32,
 }
 
-/// Meta final de la dimensión.
+/// Meta final de la dimensiÃƒÆ’Ã‚Â³n.
 #[derive(Component, Debug, Default)]
 pub struct Dim05Goal;
 
@@ -151,7 +155,7 @@ fn spawn_dim05(
         DespawnOnExit(InGameState::Dimension),
     ));
 
-    // Coberturas: tres pilares que rompen la línea de visión.
+    // Coberturas: tres pilares que rompen la lÃƒÆ’Ã‚Ânea de visiÃƒÆ’Ã‚Â³n.
     if let Some(cover_material) = assets.cover_material.clone() {
         for (index, position) in [
             Vec3::new(-3.0, 1.5, -2.0),
@@ -225,7 +229,7 @@ fn dim05_move(
     }
 }
 
-/// Si un guardia descubre al jugador, la dimensión falla.
+/// Si un guardia descubre al jugador, la dimensiÃƒÆ’Ã‚Â³n falla.
 fn dim05_check_seen(
     stealth: Res<StealthState>,
     mut run: ResMut<Dim05Run>,
@@ -266,7 +270,7 @@ fn dim05_reach_goal(
     });
 }
 
-/// Punto de entrada para la app y para las pruebas de la dimensión aislada.
+/// Punto de entrada para la app y para las pruebas de la dimensiÃƒÆ’Ã‚Â³n aislada.
 pub fn register(app: &mut App) {
     scar_core::dimension::add_dimension::<Dim05Plugin>(app);
     Dim05Plugin.build(app);

@@ -1,9 +1,9 @@
 //! Soak test de 50 ciclos Hub -> dimensiÃ³n -> Hub (criterio de salida de Fase 1).
 //!
 //! Detecta fugas comparando, tras cada ciclo, entidades vivas y assets cargados
-//! con la lÃ­nea base del ciclo 1. Un crecimiento sostenido falla el test.
+//! con la lÃnea base del ciclo 1. Un crecimiento sostenido falla el test.
 //!
-//! Nota: `World::entities().len()` incluye slots liberados, asÃ­ que las entidades
+//! Nota: `World::entities().len()` incluye slots liberados, asÃ que las entidades
 //! se cuentan con queries filtradas por marcador, nunca con `len()`.
 
 use bevy::prelude::*;
@@ -148,7 +148,7 @@ fn fifty_cycles_without_leaks() {
     goto(&mut app, AppState::InGame);
 
     // Ciclo de calentamiento: la primera entrada/salida puede inicializar
-    // estructuras perezosas de Bevy. La lÃ­nea base se toma despuÃ©s.
+    // estructuras perezosas de Bevy. La lÃnea base se toma despuÃ©s.
     park_ship_at_planet(&mut app, CurrentDimension::Dim01);
     press_interact(&mut app);
     complete_dimension(&mut app);

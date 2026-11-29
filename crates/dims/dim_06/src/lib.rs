@@ -1,12 +1,12 @@
 //! Dimension 06: ritmo con reloj de audio (kit de ritmo).
 //!
-//! Contrato de dimensión (ver `scar_core::dimension`):
+//! Contrato de dimensiÃƒÆ’Ã‚Â³n (ver `scar_core::dimension`):
 //! - sistemas filtrados por `in_state(CurrentDimension::Dim06)`,
 //! - assets en `OnEnter` dentro de `DimensionLifecycle::Load`,
 //! - entidades con `DespawnOnExit(InGameState::Dimension)`,
 //! - al completar se emite `DimensionCompleted` una sola vez.
 //!
-//! Reloj: la posición de la canción viene de `SongClock` (scar_audio), que la lee
+//! Reloj: la posiciÃƒÆ’Ã‚Â³n de la canciÃƒÆ’Ã‚Â³n viene de `SongClock` (scar_audio), que la lee
 //! de `AudioSink::position`, no de `Time` (ADR 0006).
 
 use bevy::prelude::*;
@@ -14,14 +14,15 @@ use scar_audio::{MusicRequest, SongClock};
 use scar_core::dimension::{Dimension, DimensionLifecycle};
 use scar_core::input::{PlayerAction, PlayerActions};
 use scar_core::messages::DimensionCompleted;
+use scar_core::plugins::add_shared_plugin;
 use scar_core::states::{CurrentDimension, InGameState};
 use scar_kit_rhythm::{
     Chart, HitQuality, RhythmKitPlugin, RhythmState, apply_judgement, expire_notes, judge_press,
 };
 
-/// Canción del prototipo (metrónomo generado para el proyecto).
+/// CanciÃƒÆ’Ã‚Â³n del prototipo (metrÃƒÆ’Ã‚Â³nomo generado para el proyecto).
 pub const SONG_PATH: &str = "audio/metronome_120bpm.wav";
-/// Duración de la canción en segundos (8 s del WAV del prototipo).
+/// DuraciÃƒÆ’Ã‚Â³n de la canciÃƒÆ’Ã‚Â³n en segundos (8 s del WAV del prototipo).
 pub const SONG_DURATION: f32 = 8.0;
 /// BPM del prototipo.
 pub const BPM: f32 = 120.0;
@@ -29,7 +30,7 @@ pub const BPM: f32 = 120.0;
 pub const BEATS: u32 = 16;
 /// Canales (carriles) del minijuego.
 pub const LANES: u8 = 2;
-/// Precisión mínima para completar la dimensión.
+/// PrecisiÃƒÆ’Ã‚Â³n mÃƒÆ’Ã‚Ânima para completar la dimensiÃƒÆ’Ã‚Â³n.
 pub const MIN_ACCURACY: f32 = 0.6;
 
 pub struct Dim06Plugin;
@@ -40,7 +41,7 @@ impl Dimension for Dim06Plugin {
     type Assets = Dim06Assets;
 
     fn build(&self, app: &mut App) {
-        app.add_plugins(RhythmKitPlugin::for_dimension(CurrentDimension::Dim06))
+        add_shared_plugin(app, RhythmKitPlugin::for_dimension(CurrentDimension::Dim06))
             .init_resource::<Dim06Run>()
             .add_systems(
                 OnEnter(CurrentDimension::Dim06),
@@ -55,7 +56,7 @@ impl Dimension for Dim06Plugin {
     }
 }
 
-/// Handles fuertes de la dimensión: el contrato los suelta al salir.
+/// Handles fuertes de la dimensiÃƒÆ’Ã‚Â³n: el contrato los suelta al salir.
 #[derive(Resource, Default)]
 pub struct Dim06Assets {
     pub note_mesh: Option<Handle<Mesh>>,
@@ -157,7 +158,7 @@ fn spawn_dim06(
         ));
     }
 
-    // Música: la canción es el reloj.
+    // MÃƒÆ’Ã‚Âºsica: la canciÃƒÆ’Ã‚Â³n es el reloj.
     music.write(MusicRequest {
         path: SONG_PATH.to_owned(),
     });
@@ -195,7 +196,7 @@ fn dim06_expire(clock: Res<SongClock>, mut run: ResMut<Dim06Run>, mut state: Res
     }
 }
 
-/// Termina la dimensión al acabar la canción, con la precisión mínima.
+/// Termina la dimensiÃƒÆ’Ã‚Â³n al acabar la canciÃƒÆ’Ã‚Â³n, con la precisiÃƒÆ’Ã‚Â³n mÃƒÆ’Ã‚Ânima.
 fn dim06_finish(
     clock: Res<SongClock>,
     mut run: ResMut<Dim06Run>,
@@ -212,7 +213,7 @@ fn dim06_finish(
     });
 }
 
-/// Punto de entrada para la app y para las pruebas de la dimensión aislada.
+/// Punto de entrada para la app y para las pruebas de la dimensiÃƒÆ’Ã‚Â³n aislada.
 pub fn register(app: &mut App) {
     scar_core::dimension::add_dimension::<Dim06Plugin>(app);
     Dim06Plugin.build(app);
@@ -265,7 +266,7 @@ mod tests {
         enter_dim06(&mut app);
         let run = app.world().resource::<Dim06Run>();
         assert_eq!(run.chart.notes.len(), BEATS as usize);
-        // La petición de música se emitió (el sink real necesita dispositivo de audio).
+        // La peticiÃƒÆ’Ã‚Â³n de mÃƒÆ’Ã‚Âºsica se emitiÃƒÆ’Ã‚Â³ (el sink real necesita dispositivo de audio).
         assert!(app.world().resource::<Dim06Run>().chart.bpm > 0.0);
     }
 

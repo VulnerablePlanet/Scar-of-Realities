@@ -236,6 +236,9 @@ pub enum GridError {
 // ------------------------------ Plugin --------------------------------
 
 /// Plugin del kit, atado al estado de una dimensión.
+///
+/// Es idempotente: dos dimensiones pueden usarlo (dim 2 y dim 7) y solo se
+/// instala una vez. Sin esto, Bevy panickea con "plugin was already added".
 pub struct PuzzleKitPlugin {
     pub state: CurrentDimension,
 }
@@ -249,6 +252,11 @@ impl PuzzleKitPlugin {
 impl Plugin for PuzzleKitPlugin {
     fn build(&self, app: &mut App) {
         let _state = self.state;
+        if app.world().contains_resource::<ChannelStates>() {
+            // Un segundo registro no aporta nada: el estado del kit es global
+            // y cada dimensión limpia lo suyo al entrar y salir.
+            return;
+        }
         app.init_resource::<ChannelStates>();
     }
 }

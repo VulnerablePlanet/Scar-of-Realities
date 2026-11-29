@@ -1,6 +1,6 @@
-//! Dimension 03: plataformas con física (kit de plataformas).
+//! Dimension 03: plataformas con fÃƒÆ’Ã‚Âsica (kit de plataformas).
 //!
-//! Contrato de dimensión (ver `scar_core::dimension`):
+//! Contrato de dimensiÃƒÆ’Ã‚Â³n (ver `scar_core::dimension`):
 //! - sistemas filtrados por `in_state(CurrentDimension::Dim03)`,
 //! - assets en `OnEnter` dentro de `DimensionLifecycle::Load`,
 //! - entidades con `DespawnOnExit(InGameState::Dimension)`,
@@ -9,14 +9,15 @@
 use bevy::prelude::*;
 use scar_core::dimension::{Dimension, DimensionLifecycle};
 use scar_core::messages::DimensionCompleted;
+use scar_core::plugins::add_shared_plugin;
 use scar_core::states::{CurrentDimension, InGameState};
 use scar_kit_platforming::{
     Goal, JumpState, Platform, PlatformPlayer, PlatformVelocity, PlatformingKitPlugin,
 };
 
-/// Posición de inicio del jugador.
+/// PosiciÃƒÆ’Ã‚Â³n de inicio del jugador.
 pub const START: Vec3 = Vec3::new(0.0, 6.0, 0.0);
-/// Extensión del plano de suelo.
+/// ExtensiÃƒÆ’Ã‚Â³n del plano de suelo.
 pub const GROUND_HALF: Vec3 = Vec3::new(12.0, 0.5, 4.0);
 /// Altura a la que se coloca la meta.
 pub const GOAL_HEIGHT: f32 = 5.0;
@@ -31,22 +32,25 @@ impl Dimension for Dim03Plugin {
     type Assets = Dim03Assets;
 
     fn build(&self, app: &mut App) {
-        app.add_plugins(PlatformingKitPlugin::for_dimension(CurrentDimension::Dim03))
-            .init_resource::<Dim03Run>()
-            .add_systems(
-                OnEnter(CurrentDimension::Dim03),
-                spawn_dim03.in_set(DimensionLifecycle::Load),
-            )
-            .add_systems(
-                Update,
-                (dim03_fall_reset, dim03_reach_goal, dim03_timer)
-                    .chain()
-                    .run_if(in_state(CurrentDimension::Dim03)),
-            );
+        add_shared_plugin(
+            app,
+            PlatformingKitPlugin::for_dimension(CurrentDimension::Dim03),
+        )
+        .init_resource::<Dim03Run>()
+        .add_systems(
+            OnEnter(CurrentDimension::Dim03),
+            spawn_dim03.in_set(DimensionLifecycle::Load),
+        )
+        .add_systems(
+            Update,
+            (dim03_fall_reset, dim03_reach_goal, dim03_timer)
+                .chain()
+                .run_if(in_state(CurrentDimension::Dim03)),
+        );
     }
 }
 
-/// Handles fuertes de la dimensión: el contrato los suelta al salir.
+/// Handles fuertes de la dimensiÃƒÆ’Ã‚Â³n: el contrato los suelta al salir.
 #[derive(Resource, Default)]
 pub struct Dim03Assets {
     pub player_mesh: Option<Handle<Mesh>>,
@@ -149,7 +153,7 @@ fn spawn_dim03(
         ));
     }
 
-    // Meta encima de la última plataforma.
+    // Meta encima de la ÃƒÆ’Ã‚Âºltima plataforma.
     if let (Some(goal_mesh), Some(goal_material)) =
         (assets.goal_mesh.clone(), assets.goal_material.clone())
     {
@@ -195,7 +199,7 @@ fn dim03_fall_reset(
     }
 }
 
-/// Completa la dimensión al alcanzar la meta.
+/// Completa la dimensiÃƒÆ’Ã‚Â³n al alcanzar la meta.
 fn dim03_reach_goal(
     player: Query<&Transform, With<PlatformPlayer>>,
     goal: Query<&Transform, With<Goal>>,
@@ -224,7 +228,7 @@ fn dim03_timer(time: Res<Time>, mut run: ResMut<Dim03Run>) {
     }
 }
 
-/// Punto de entrada para la app y para las pruebas de la dimensión aislada.
+/// Punto de entrada para la app y para las pruebas de la dimensiÃƒÆ’Ã‚Â³n aislada.
 pub fn register(app: &mut App) {
     scar_core::dimension::add_dimension::<Dim03Plugin>(app);
     Dim03Plugin.build(app);

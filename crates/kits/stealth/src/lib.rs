@@ -5,7 +5,7 @@
 //!
 //! Modelo de detecciÃ³n (determinista y testeable sin ECS):
 //! - cono de visiÃ³n (Ã¡ngulo + alcance) por guardia,
-//! - lÃ­nea de visiÃ³n bloqueada por cobertura (AABB),
+//! - lÃnea de visiÃ³n bloqueada por cobertura (AABB),
 //! - medidor de detecciÃ³n por guardia: sube si te ve, baja si no,
 //! - al llegar a 1.0 el guardia alerta; el jugador queda "descubierto".
 //!
@@ -60,7 +60,7 @@ impl Default for Guard {
     }
 }
 
-/// Caja de cobertura que bloquea la lÃ­nea de visiÃ³n.
+/// Caja de cobertura que bloquea la lÃnea de visiÃ³n.
 #[derive(Component, Debug)]
 pub struct Cover {
     pub half_extents: Vec3,
@@ -94,7 +94,7 @@ impl Plugin for StealthKitPlugin {
     }
 }
 
-/// Â¿El guardia ve al jugador? Cono + alcance + lÃ­nea de visiÃ³n.
+/// Â¿El guardia ve al jugador? Cono + alcance + lÃnea de visiÃ³n.
 pub fn can_see(
     guard_position: Vec3,
     facing: Vec3,
@@ -115,7 +115,7 @@ pub fn can_see(
     if angle > half_fov {
         return false;
     }
-    // LÃ­nea de visiÃ³n: ningÃºn segmento contra una caja de cobertura.
+    // LÃnea de visiÃ³n: ningÃºn segmento contra una caja de cobertura.
     !covers.iter().any(|(center, half_extents)| {
         segment_hits_aabb(guard_position, player_position, *center, *half_extents)
     })

@@ -42,7 +42,7 @@ pub struct OutlineSettings {
     pub depth_threshold: f32,
     /// Diferencia de normal (1 - dot) que se considera borde.
     pub normal_threshold: f32,
-    /// Grosor del muestreo en pÃ­xeles.
+    /// Grosor del muestreo en pÃxeles.
     pub thickness: f32,
 }
 

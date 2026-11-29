@@ -4,9 +4,9 @@
 //! winit necesita el hilo principal) y compara la captura contra una imagen de
 //! referencia versionada con tolerancia numÃ©rica.
 //!
-//! Por quÃ© no es exacto pÃ­xel a pÃ­xel: el rasterizado varÃ­a entre drivers, GPUs
-//! y versiones de wgpu, asÃ­ que se compara con tolerancia (diferencia media y
-//! porcentaje de pÃ­xeles distintos) en lugar de igualdad estricta.
+//! Por quÃ© no es exacto pÃxel a pÃxel: el rasterizado varÃa entre drivers, GPUs
+//! y versiones de wgpu, asÃ que se compara con tolerancia (diferencia media y
+//! porcentaje de pÃxeles distintos) en lugar de igualdad estricta.
 //!
 //! Requiere GPU, por eso estÃ¡ `#[ignore]` por defecto:
 //!
@@ -36,7 +36,7 @@ fn reference_path() -> PathBuf {
 }
 /// Diferencia media mÃ¡xima admitida (0-255).
 const MAX_MEAN_DIFF: f32 = 3.0;
-/// Porcentaje mÃ¡ximo de pÃ­xeles con diferencia > 8.
+/// Porcentaje mÃ¡ximo de pÃxeles con diferencia > 8.
 const MAX_CHANGED_PERCENT: f32 = 2.0;
 
 /// Ejecuta la captura en un proceso aparte.
@@ -95,6 +95,6 @@ fn style_scene_matches_reference() {
     );
     assert!(
         changed_percent <= MAX_CHANGED_PERCENT,
-        "pÃ­xeles cambiados {changed_percent:.2}% > {MAX_CHANGED_PERCENT}%"
+        "pÃxeles cambiados {changed_percent:.2}% > {MAX_CHANGED_PERCENT}%"
     );
 }

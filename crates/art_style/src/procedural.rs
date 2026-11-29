@@ -1,9 +1,9 @@
-//! GeometrÃ­a procedural surrealista y texturas pictÃ³ricas generadas en CPU.
+//! GeometrÃa procedural surrealista y texturas pictÃ³ricas generadas en CPU.
 //!
 //! Las mallas se construyen de forma determinista a partir de una semilla para que
 //! `LOD0` y `LOD1` compartan silueta y puedan instanciarse con un Ãºnico `Handle<Mesh>`.
 //! Para texturas en disco del pipeline de producciÃ³n, `scar_app` habilita `ktx2`
-//! y `basis-universal` (compresiÃ³n BCn/ASTC); aquÃ­ se generan texturas de pinceladas
+//! y `basis-universal` (compresiÃ³n BCn/ASTC); aquÃ se generan texturas de pinceladas
 //! en memoria para no depender de archivos binarios en prototipos ni tests headless.
 
 use bevy::asset::RenderAssetUsages;
