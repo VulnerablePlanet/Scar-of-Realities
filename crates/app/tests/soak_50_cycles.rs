@@ -1,9 +1,9 @@
-//! Soak test de 50 ciclos Hub -> dimensión -> Hub (criterio de salida de Fase 1).
+//! Soak test de 50 ciclos Hub -> dimensiÃ³n -> Hub (criterio de salida de Fase 1).
 //!
 //! Detecta fugas comparando, tras cada ciclo, entidades vivas y assets cargados
-//! con la línea base del ciclo 1. Un crecimiento sostenido falla el test.
+//! con la lÃ­nea base del ciclo 1. Un crecimiento sostenido falla el test.
 //!
-//! Nota: `World::entities().len()` incluye slots liberados, así que las entidades
+//! Nota: `World::entities().len()` incluye slots liberados, asÃ­ que las entidades
 //! se cuentan con queries filtradas por marcador, nunca con `len()`.
 
 use bevy::prelude::*;
@@ -29,6 +29,7 @@ fn headless_app() -> App {
         .init_resource::<Time>()
         .init_resource::<PlayerModifiers>()
         .add_message::<DimensionCompleted>()
+        .add_message::<scar_core::messages::DockPrompt>()
         .add_message::<EchoUnlocked>()
         .init_state::<AppState>()
         .add_sub_state::<InGameState>()
@@ -147,7 +148,7 @@ fn fifty_cycles_without_leaks() {
     goto(&mut app, AppState::InGame);
 
     // Ciclo de calentamiento: la primera entrada/salida puede inicializar
-    // estructuras perezosas de Bevy. La línea base se toma después.
+    // estructuras perezosas de Bevy. La lÃ­nea base se toma despuÃ©s.
     park_ship_at_planet(&mut app, CurrentDimension::Dim01);
     press_interact(&mut app);
     complete_dimension(&mut app);
@@ -160,7 +161,7 @@ fn fifty_cycles_without_leaks() {
         assert_eq!(
             *app.world().resource::<State<InGameState>>().get(),
             InGameState::Dimension,
-            "ciclo {cycle}: debe entrar a la dimensión"
+            "ciclo {cycle}: debe entrar a la dimensiÃ³n"
         );
         // Unos frames jugando para que spawnen meteoros y se disparen proyectiles.
         for _ in 0..10 {
@@ -176,7 +177,7 @@ fn fifty_cycles_without_leaks() {
         samples.push(current.clone());
         assert_eq!(
             current.hub_ships, baseline.hub_ships,
-            "ciclo {cycle}: la nave del Hub debe ser única"
+            "ciclo {cycle}: la nave del Hub debe ser Ãºnica"
         );
         assert_eq!(
             current.planets, baseline.planets,
@@ -184,7 +185,7 @@ fn fifty_cycles_without_leaks() {
         );
         assert_eq!(
             current.players, baseline.players,
-            "ciclo {cycle}: el jugador de la dimensión no debe quedar vivo"
+            "ciclo {cycle}: el jugador de la dimensiÃ³n no debe quedar vivo"
         );
         assert_eq!(
             current.meteors, 0,

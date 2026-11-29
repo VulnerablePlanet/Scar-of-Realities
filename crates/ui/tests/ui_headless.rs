@@ -3,7 +3,7 @@
 use bevy::prelude::*;
 use bevy::state::app::StatesPlugin;
 use scar_core::input::PlayerActions;
-use scar_core::messages::{DimensionCompleted, EchoUnlocked};
+use scar_core::messages::{DimensionCompleted, DockPrompt, EchoUnlocked};
 use scar_core::states::{AppState, CurrentDimension, InGameState};
 use scar_ui::UiPlugin;
 
@@ -15,6 +15,7 @@ fn headless_app() -> App {
         .init_resource::<PlayerActions>()
         .add_message::<DimensionCompleted>()
         .add_message::<EchoUnlocked>()
+        .add_message::<DockPrompt>()
         .init_state::<AppState>()
         .add_sub_state::<InGameState>()
         .add_sub_state::<CurrentDimension>()

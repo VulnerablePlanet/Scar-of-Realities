@@ -1,0 +1,59 @@
+TAREA: Implementar la dimensión 7 (puzle de rejilla deslizante) en el juego Bevy
+"Scar of Realities".
+
+REPO: F:\projects\Scar of Realities  (Rust, edición 2024, toolchain fijado 1.98.0)
+TRABAJA EN: rama nueva `feat/dim-07-puzzle`. NO modifiques crates/hub, crates/core,
+crates/app ni Cargo.toml raíz salvo para añadir el crate a `members`.
+
+CONTEXTO DEL PROYECTO (verificado, no inventes APIs):
+- Motor: Bevy 0.20.1. Estados jerárquicos: AppState (Boot/Loading/Menu/InGame)
+  -> InGameState (Hub/Dimension) -> CurrentDimension (Dim01..Dim10, SubState).
+- Contrato de dimensión: crates/core/src/dimension.rs define
+  `trait Dimension { const ID: CurrentDimension; type Assets: Resource + Default;
+   fn build(&self, app: &mut App); }` y `add_dimension::<D: Dimension + 'static>()`.
+  Cada dimensión exporta `pub fn register(app: &mut App)` que llama a
+  `add_dimension::<Dim07Plugin>(app)` y `Dim07Plugin.build(app)`.
+- Reglas obligatorias:
+  * Sistemas filtrados con `run_if(in_state(CurrentDimension::Dim07))`.
+  * Entidades marcadas con `DespawnOnExit(InGameState::Dimension)`.
+  * Carga de assets en `OnEnter(CurrentDimension::Dim07)` dentro de
+    `DimensionLifecycle::Load`.
+  * Al completar: emitir `DimensionCompleted { dimension, success }` UNA vez.
+- Rejilla ya implementada en crates/kits/puzzle: `Grid::from_ascii(&str)`,
+  `grid.try_move(dx, dy)`, `grid.is_solved()`, `grid.is_solvable(max_states)`,
+  `GridError`. Mapa ASCII: '#' muro, '.' suelo, 'G' meta, 'S' jugador, 'C' caja.
+- Input: usa `PlayerActions` (scar_core::input), nunca KeyCode directamente.
+  Acciones: MoveForward/MoveBack/MoveLeft/MoveRight/Shoot/Interact.
+
+ENTREGABLE:
+1. crates/dims/dim_07 (crate `scar_dim_07`) que compone el kit de puzle:
+   - Nivel cargado desde un mapa ASCII (o RON si prefieres, pero con fallback).
+   - Render de la rejilla con cubos (jugador, cajas, muros, metas) usando
+     `StandardMaterial` y una cámara fija en perspectiva.
+   - Movimiento con acciones (una casilla por pulsación, en FixedUpdate).
+   - Victoria solo si `grid.is_solved()`; aviso (log o mensaje) si el estado
+     deja de ser resoluble (`is_solvable`).
+   - Reset del nivel con una acción (p. ej. Boost).
+2. Tests headless con MinimalPlugins + StatesPlugin:
+   - entrar a Dim07 crea jugador y entidades del nivel,
+   - mover una caja a la meta emite DimensionCompleted una sola vez,
+   - salir libera Dim07Assets y desspawnea las entidades.
+3. docs/fase2.md: añade una sección breve con lo hecho.
+
+CONVENCIONES:
+- Identificadores de código en inglés; comentarios y documentación en ESPAÑOL.
+- Nada de unsafe sin justificación escrita y test.
+- Errores de dominio con Result, sin panic.
+
+VERIFICACIÓN OBLIGATORIA antes de entregar (todas en verde):
+  cargo fmt --all
+  cargo clippy --workspace --all-targets -j 4 -- -D warnings
+  cargo test --workspace -j 4
+  cargo xtask architecture-check
+  cargo deny check
+Notas: usa `-j 4` (el build en paralelo máximo falla en esta máquina) y
+`$env:CARGO_INCREMENTAL='0'` en Windows MSVC.
+
+REFERENCIAS: docs/adr/0002-estados-y-contrato-de-dimension.md,
+docs/adr/0009-ia-corredores-fsm.md, crates/dims/dim_02/src/lib.rs (ejemplo de
+dimensión con kit), crates/kits/puzzle/src/lib.rs.

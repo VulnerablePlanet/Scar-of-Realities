@@ -13,7 +13,7 @@
 
 use bevy::prelude::*;
 use scar_core::input::{PlayerAction, PlayerActions};
-use scar_core::messages::{DimensionCompleted, EchoId, PlayerModifiers};
+use scar_core::messages::{DimensionCompleted, DockPrompt, EchoId, PlayerModifiers};
 use scar_core::states::{CurrentDimension, InGameState};
 use scar_kit_combat::{Player, Velocity};
 
@@ -268,12 +268,14 @@ fn hub_clamp_position(
     }
 }
 
-/// Calcula el planeta más cercano dentro de `DOCK_DISTANCE` al que se puede entrar.
+/// Calcula el planeta más cercano dentro de `DOCK_DISTANCE` al que se puede entrar
+/// y avisa a la UI cuando cambia.
 fn hub_update_dock_target(
     ship: Query<&Transform, With<HubShip>>,
     planets: Query<(&Transform, &Planet), Without<HubShip>>,
     progress: Res<CompletedDimensions>,
     mut target: ResMut<DockTarget>,
+    mut prompt: MessageWriter<DockPrompt>,
 ) {
     let Ok(ship) = ship.single() else {
         return;
@@ -289,7 +291,14 @@ fn hub_update_dock_target(
             best = Some((distance, planet.dimension));
         }
     }
+    let previous = target.0;
     target.0 = best.map(|(_, dimension)| dimension);
+    // Solo se avisa al cambiar: la UI no repinta cada frame.
+    if previous != target.0 {
+        prompt.write(DockPrompt {
+            dimension: target.0,
+        });
+    }
 }
 
 /// Anillo al que pertenece una dimensión.

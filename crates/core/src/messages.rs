@@ -14,6 +14,13 @@ pub struct DimensionCompleted {
     pub success: bool,
 }
 
+/// El jugador está a punto de entrar a una dimensión desde el Hub
+/// (`None` = ya no hay planeta al alcance). La UI lo muestra; el Hub lo decide.
+#[derive(Message, Debug, Clone, PartialEq, Eq)]
+pub struct DockPrompt {
+    pub dimension: Option<CurrentDimension>,
+}
+
 /// La dimensión falló y el FallbackErrorHandler pidió volver al Hub.
 #[derive(Message, Debug, Clone)]
 pub struct DimensionFailed {

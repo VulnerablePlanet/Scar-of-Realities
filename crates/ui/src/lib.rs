@@ -9,7 +9,7 @@
 use bevy::prelude::*;
 use bevy::state::state_scoped::DespawnOnExit;
 use scar_core::input::{PlayerAction, PlayerActions};
-use scar_core::messages::{DimensionCompleted, EchoUnlocked};
+use scar_core::messages::{DimensionCompleted, DockPrompt, EchoUnlocked};
 use scar_core::states::{AppState, InGameState};
 
 pub struct UiPlugin;
@@ -20,7 +20,7 @@ impl Plugin for UiPlugin {
             .add_systems(OnEnter(InGameState::Hub), spawn_hub_prompt)
             .add_systems(
                 Update,
-                (update_hud, show_toast).run_if(in_state(AppState::InGame)),
+                (update_hud, show_toast, update_dock_prompt).run_if(in_state(AppState::InGame)),
             );
     }
 }
@@ -73,11 +73,49 @@ fn spawn_hub_prompt(mut commands: Commands) {
             left: px(24),
             ..default()
         },
-        Text::new("WASD mover  Enter entrar a la dimensión"),
+        Text::new("WASD mover  Q/E subir-bajar  Enter entrar a la dimensión"),
         font,
         color,
         DespawnOnExit(InGameState::Hub),
     ));
+    // Aviso de entrada: se rellena con `DockPrompt` cuando hay un planeta al alcance.
+    let (font, _color) = text_style(28.0);
+    commands.spawn((
+        Name::new("dock_prompt"),
+        Node {
+            position_type: PositionType::Absolute,
+            bottom: px(72),
+            width: percent(100),
+            justify_content: JustifyContent::Center,
+            ..default()
+        },
+        Text::new(""),
+        font,
+        TextColor(Color::srgb(1.0, 0.9, 0.4)),
+        DockPromptText,
+        DespawnOnExit(InGameState::Hub),
+    ));
+}
+
+/// Texto del aviso de entrada a dimensión.
+#[derive(Component)]
+struct DockPromptText;
+
+/// Muestra el planeta al alcance. La UI no lee `DockTarget` del Hub: recibe el mensaje.
+fn update_dock_prompt(
+    mut prompts: MessageReader<DockPrompt>,
+    mut text: Query<&mut Text, With<DockPromptText>>,
+) {
+    let Some(prompt) = prompts.read().last() else {
+        return;
+    };
+    let Ok(mut text) = text.single_mut() else {
+        return;
+    };
+    **text = match prompt.dimension {
+        Some(dimension) => format!("Enter para entrar a {:?}", dimension),
+        None => String::new(),
+    };
 }
 
 fn update_hud(

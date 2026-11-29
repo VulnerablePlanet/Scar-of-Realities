@@ -1,7 +1,7 @@
-//! Test de integración del bucle central (Fase 1) sin ventana ni GPU.
+//! Test de integraciÃ³n del bucle central (Fase 1) sin ventana ni GPU.
 //!
-//! Hub -> entrar a la dimensión -> completar -> volver al Hub con el Eco aplicado.
-//! Comprueba además que no queden entidades de la dimensión al volver.
+//! Hub -> entrar a la dimensiÃ³n -> completar -> volver al Hub con el Eco aplicado.
+//! Comprueba ademÃ¡s que no queden entidades de la dimensiÃ³n al volver.
 
 use bevy::prelude::*;
 use bevy::state::app::StatesPlugin;
@@ -11,7 +11,7 @@ use scar_core::states::{AppState, CurrentDimension, InGameState};
 use scar_hub::{HubPlugin, HubShip, Planet};
 use scar_kit_combat::Meteor;
 
-/// App mínima con los estados, el Hub y la dimensión 1.
+/// App mÃ­nima con los estados, el Hub y la dimensiÃ³n 1.
 fn headless_app() -> App {
     let mut app = App::new();
     app.add_plugins(MinimalPlugins)
@@ -22,6 +22,7 @@ fn headless_app() -> App {
         .init_resource::<Time>()
         .init_resource::<PlayerModifiers>()
         .add_message::<DimensionCompleted>()
+        .add_message::<scar_core::messages::DockPrompt>()
         .add_message::<EchoUnlocked>()
         .init_state::<AppState>()
         .add_sub_state::<InGameState>()
@@ -41,7 +42,7 @@ fn goto(app: &mut App, state: AppState) {
     app.update();
 }
 
-/// Coloca la nave junto al planeta de la dimensión indicada.
+/// Coloca la nave junto al planeta de la dimensiÃ³n indicada.
 fn park_ship_at_planet(app: &mut App, dimension: CurrentDimension) {
     let planet_position = {
         let mut query = app.world_mut().query::<(&Transform, &Planet)>();
@@ -64,7 +65,7 @@ fn park_ship_at_planet(app: &mut App, dimension: CurrentDimension) {
     app.update();
 }
 
-/// Pulsa Enter durante un frame (acción Interact).
+/// Pulsa Enter durante un frame (acciÃ³n Interact).
 fn press_interact(app: &mut App) {
     app.world_mut()
         .resource_mut::<ButtonInput<KeyCode>>()
@@ -93,11 +94,11 @@ fn hub_cycle_enter_complete_return_with_echo() {
         .count();
     assert_eq!(planets, 10);
 
-    // Acercarse al planeta de la dimensión 1 y pulsar Enter.
+    // Acercarse al planeta de la dimensiÃ³n 1 y pulsar Enter.
     park_ship_at_planet(&mut app, CurrentDimension::Dim01);
     press_interact(&mut app);
 
-    // Estamos dentro de la dimensión.
+    // Estamos dentro de la dimensiÃ³n.
     assert_eq!(
         *app.world().resource::<State<InGameState>>().get(),
         InGameState::Dimension
@@ -107,7 +108,7 @@ fn hub_cycle_enter_complete_return_with_echo() {
         CurrentDimension::Dim01
     );
 
-    // La dimensión se completa (en juego lo emite su sistema de victoria).
+    // La dimensiÃ³n se completa (en juego lo emite su sistema de victoria).
     app.world_mut().write_message(DimensionCompleted {
         dimension: CurrentDimension::Dim01,
         success: true,
@@ -115,7 +116,7 @@ fn hub_cycle_enter_complete_return_with_echo() {
     app.update();
     app.update();
 
-    // De vuelta al Hub y con el Eco de la dimensión 1 aplicado.
+    // De vuelta al Hub y con el Eco de la dimensiÃ³n 1 aplicado.
     assert_eq!(
         *app.world().resource::<State<InGameState>>().get(),
         InGameState::Hub
@@ -151,7 +152,7 @@ fn leaving_dimension_leaves_no_dimension_entities() {
         .count();
     assert_eq!(
         meteors, 0,
-        "no deben quedar meteoros al salir de la dimensión"
+        "no deben quedar meteoros al salir de la dimensiÃ³n"
     );
 }
 
@@ -190,6 +191,7 @@ fn vertical_slice_dim04_completes_unlocks_echo_and_persists_save() {
             ..Default::default()
         })
         .add_message::<DimensionCompleted>()
+        .add_message::<scar_core::messages::DockPrompt>()
         .add_message::<DimensionFailed>()
         .add_message::<EchoUnlocked>()
         .init_state::<AppState>()
@@ -206,18 +208,18 @@ fn vertical_slice_dim04_completes_unlocks_echo_and_persists_save() {
 
     goto(&mut app, AppState::InGame);
 
-    // Progresión por anillos: dim 4 pertenece al anillo 1, cerrado al empezar.
+    // ProgresiÃ³n por anillos: dim 4 pertenece al anillo 1, cerrado al empezar.
     // Acercarse a un planeta bloqueado no debe ofrecer entrada.
     park_ship_at_planet(&mut app, CurrentDimension::Dim04);
     press_interact(&mut app);
     assert_eq!(
         *app.world().resource::<State<InGameState>>().get(),
         InGameState::Hub,
-        "el anillo 1 está bloqueado sin progreso"
+        "el anillo 1 estÃ¡ bloqueado sin progreso"
     );
 
     // Completar dos dimensiones del anillo 0 abre el anillo 1.
-    // (Sin transición de estado: `spawn_hub` re-sembraría el progreso desde el save.)
+    // (Sin transiciÃ³n de estado: `spawn_hub` re-sembrarÃ­a el progreso desde el save.)
     {
         let mut progress = app
             .world_mut()
