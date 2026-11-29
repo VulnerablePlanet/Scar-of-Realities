@@ -1,15 +1,15 @@
-//! Soak test de 50 ciclos Hub -> dimensiÃƒÂ³n -> Hub (criterio de salida de Fase 1).
+//! Soak test de 50 ciclos Hub -> dimensiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n -> Hub (criterio de salida de Fase 1).
 //!
 //! Detecta fugas comparando, tras cada ciclo, entidades vivas y assets cargados
-//! con la lÃƒnea base del ciclo 1. Un crecimiento sostenido falla el test.
+//! con la lÃƒÆ’Ã†â€™nea base del ciclo 1. Un crecimiento sostenido falla el test.
 //!
-//! Nota: `World::entities().len()` incluye slots liberados, asÃƒ que las entidades
+//! Nota: `World::entities().len()` incluye slots liberados, asÃƒÆ’Ã†â€™ que las entidades
 //! se cuentan con queries filtradas por marcador, nunca con `len()`.
 
 use bevy::prelude::*;
 use bevy::state::app::StatesPlugin;
 use scar_core::input::KeyboardActionPlugin;
-use scar_core::messages::{DimensionCompleted, EchoUnlocked, PlayerModifiers};
+use scar_core::messages::{DimensionCompleted, DimensionFailed, EchoUnlocked, PlayerModifiers};
 use scar_core::states::{AppState, CurrentDimension, InGameState};
 use scar_hub::{HubPlugin, HubShip, Planet};
 use scar_kit_combat::{Bullet, Meteor, Player};
@@ -29,6 +29,7 @@ fn headless_app() -> App {
         .init_resource::<Time>()
         .init_resource::<PlayerModifiers>()
         .add_message::<DimensionCompleted>()
+        .add_message::<DimensionFailed>()
         .add_message::<scar_audio::SfxRequest>()
         .add_message::<scar_core::messages::DockPrompt>()
         .add_message::<EchoUnlocked>()
@@ -149,7 +150,7 @@ fn fifty_cycles_without_leaks() {
     goto(&mut app, AppState::InGame);
 
     // Ciclo de calentamiento: la primera entrada/salida puede inicializar
-    // estructuras perezosas de Bevy. La lÃƒnea base se toma despuÃƒÂ©s.
+    // estructuras perezosas de Bevy. La lÃƒÆ’Ã†â€™nea base se toma despuÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â©s.
     park_ship_at_planet(&mut app, CurrentDimension::Dim01);
     press_interact(&mut app);
     complete_dimension(&mut app);
@@ -162,7 +163,7 @@ fn fifty_cycles_without_leaks() {
         assert_eq!(
             *app.world().resource::<State<InGameState>>().get(),
             InGameState::Dimension,
-            "ciclo {cycle}: debe entrar a la dimensiÃƒÂ³n"
+            "ciclo {cycle}: debe entrar a la dimensiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n"
         );
         // Unos frames jugando para que spawnen meteoros y se disparen proyectiles.
         for _ in 0..10 {
@@ -178,7 +179,7 @@ fn fifty_cycles_without_leaks() {
         samples.push(current.clone());
         assert_eq!(
             current.hub_ships, baseline.hub_ships,
-            "ciclo {cycle}: la nave del Hub debe ser ÃƒÂºnica"
+            "ciclo {cycle}: la nave del Hub debe ser ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Âºnica"
         );
         assert_eq!(
             current.planets, baseline.planets,
@@ -186,7 +187,7 @@ fn fifty_cycles_without_leaks() {
         );
         assert_eq!(
             current.players, baseline.players,
-            "ciclo {cycle}: el jugador de la dimensiÃƒÂ³n no debe quedar vivo"
+            "ciclo {cycle}: el jugador de la dimensiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n no debe quedar vivo"
         );
         assert_eq!(
             current.meteors, 0,

@@ -326,15 +326,24 @@ fn hub_enter_dimension(
 }
 
 /// Vuelve al Hub al completar una dimensión y aplica su Eco.
+///
+/// También vuelve al Hub si la dimensión falla: sin esto el jugador quedaba
+/// atrapado dentro (el mensaje de fallo se emitía y nadie lo escuchaba).
 fn hub_on_dimension_completed(
     mut completed: MessageReader<DimensionCompleted>,
+    mut failed: MessageReader<scar_core::messages::DimensionFailed>,
     mut unlocked: MessageWriter<scar_core::messages::EchoUnlocked>,
     mut modifiers: ResMut<PlayerModifiers>,
     mut progress: ResMut<CompletedDimensions>,
     mut next: ResMut<NextState<InGameState>>,
 ) {
+    // Un fallo no da Eco ni marca progreso, solo devuelve al Hub.
+    if failed.read().count() > 0 {
+        next.set(InGameState::Hub);
+    }
     for message in completed.read() {
         if !message.success {
+            next.set(InGameState::Hub);
             continue;
         }
         progress.mark(message.dimension);
