@@ -95,10 +95,10 @@ panic = "unwind" # Requisito del FallbackErrorHandler: nunca "abort".
 [profile.dev.package."*"]
 opt-level = 3
 
-# dist: build de distribucion, lento pero con rendimiento predecible.
+# dist: build de distribucion optimizado; ThinLTO paraleliza en todos los nucleos
+# y evita swap thrashing/OOM en runners macOS de 7 GB RAM.
 [profile.dist]
 inherits = "release"
-lto = "fat"
-codegen-units = 1
+lto = "thin"
 panic = "unwind"
 strip = "debuginfo"

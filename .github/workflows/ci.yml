@@ -71,5 +71,6 @@ jobs:
             libasound2-dev libudev-dev pkg-config \
             libwayland-dev libxkbcommon-dev libx11-dev libxi-dev libxcursor-dev \
             libxrandr-dev libxinerama-dev libvulkan-dev
-      - name: Build del binario
-        run: cargo build -p scar_app --profile dist
+      - name: Check del binario
+        # La compilación completa con `--profile dist` queda reservada para release.yml en tags `v*`.
+        run: cargo check -p scar_app --locked
