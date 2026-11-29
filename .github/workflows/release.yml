@@ -1,8 +1,8 @@
 name: Release
 
-# Pipeline de release "dormido": solo corre al empujar un tag de versiÃ³n.
+# Pipeline de release "dormido": solo corre al empujar un tag de versión.
 # Crea un borrador de release con artefactos por plataforma. NO publica solo:
-# un humano revisa y publica. Steam estÃ¡ planificado en Fase 5 (ver docs/).
+# un humano revisa y publica. Steam está planificado en Fase 5 (ver docs/).
 on:
   push:
     tags: ['v*']
@@ -74,7 +74,7 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
-      - name: Crear borrador (revisiÃ³n humana antes de publicar)
+      - name: Crear borrador (revisión humana antes de publicar)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

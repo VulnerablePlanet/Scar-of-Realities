@@ -205,6 +205,27 @@ fn vertical_slice_dim04_completes_unlocks_echo_and_persists_save() {
     app.add_plugins(HubPlugin);
 
     goto(&mut app, AppState::InGame);
+
+    // Progresión por anillos: dim 4 pertenece al anillo 1, cerrado al empezar.
+    // Acercarse a un planeta bloqueado no debe ofrecer entrada.
+    park_ship_at_planet(&mut app, CurrentDimension::Dim04);
+    press_interact(&mut app);
+    assert_eq!(
+        *app.world().resource::<State<InGameState>>().get(),
+        InGameState::Hub,
+        "el anillo 1 está bloqueado sin progreso"
+    );
+
+    // Completar dos dimensiones del anillo 0 abre el anillo 1.
+    // (Sin transición de estado: `spawn_hub` re-sembraría el progreso desde el save.)
+    {
+        let mut progress = app
+            .world_mut()
+            .resource_mut::<scar_hub::CompletedDimensions>();
+        progress.mark(CurrentDimension::Dim01);
+        progress.mark(CurrentDimension::Dim02);
+    }
+
     park_ship_at_planet(&mut app, CurrentDimension::Dim04);
     press_interact(&mut app);
 

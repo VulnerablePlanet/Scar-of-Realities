@@ -5349,6 +5349,7 @@ dependencies = [
  "bevy",
  "scar_core",
  "scar_kit_combat",
+ "scar_save",
 ]
 
 [[package]]

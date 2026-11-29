@@ -34,7 +34,9 @@ pub enum InGameState {
 }
 
 /// Dimensión activa: existe solo dentro de `InGameState::Dimension`.
-#[derive(SubStates, Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+///
+/// `Ord` es parte del contrato: el progreso guardado usa conjuntos ordenados.
+#[derive(SubStates, Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 #[source(InGameState = InGameState::Dimension)]
 pub enum CurrentDimension {
     #[default]

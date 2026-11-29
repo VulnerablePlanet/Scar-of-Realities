@@ -1,11 +1,15 @@
 //! Hub espacial: vuelo libre, planetas y entrada a dimensiones.
 //!
-//! El Hub es el Ãºnico crate (ademÃ¡s de `app`) que conoce todas las dimensiones:
+//! El Hub es el único crate (además de `app`) que conoce todas las dimensiones:
 //! las dimensiones nunca dependen del Hub.
 //!
 //! Flujo del bucle central (Fase 1):
-//! Hub (vuelo libre) -> acercarse a un planeta -> Interact -> dimensiÃ³n ->
+//! Hub (vuelo libre) -> acercarse a un planeta -> Interact -> dimensión ->
 //! `DimensionCompleted` -> vuelta al Hub con el Eco aplicado.
+//!
+//! Progresión por anillos (3-4-3): un anillo se abre al completar `RING_GATE`
+//! dimensiones del anillo anterior. Ningún Eco es requisito para avanzar: los
+//! Ecos amplifican, solo las dimensiones completadas desbloquean anillos.
 
 use bevy::prelude::*;
 use scar_core::input::{PlayerAction, PlayerActions};
@@ -17,33 +21,85 @@ use scar_kit_combat::{Player, Velocity};
 pub const HUB_SHIP_RADIUS: f32 = 1.0;
 /// Distancia a la que se puede entrar a un planeta.
 pub const DOCK_DISTANCE: f32 = 6.0;
-/// LÃ­mite del espacio del Hub.
+/// Límite del espacio del Hub.
 pub const HUB_LIMIT: f32 = 60.0;
 /// Velocidad de la nave en el Hub.
 pub const HUB_SPEED: f32 = 18.0;
+/// Dimensiones que hay que completar del anillo anterior para abrir el siguiente.
+pub const RING_GATE: usize = 2;
 
-/// Planeta del Hub que abre una dimensiÃ³n.
+/// Planeta del Hub que abre una dimensión.
 #[derive(Component, Debug, Clone, Copy)]
 pub struct Planet {
     pub dimension: CurrentDimension,
     pub radius: f32,
 }
 
-/// Entrada de cada dimensiÃ³n: planeta + Eco que otorga.
-pub const PLANETS: [(CurrentDimension, EchoId, f32); 10] = [
-    (CurrentDimension::Dim01, EchoId::Dash, 2.5),
-    (CurrentDimension::Dim02, EchoId::Magnet, 2.5),
-    (CurrentDimension::Dim03, EchoId::Glide, 2.5),
-    (CurrentDimension::Dim04, EchoId::SlowTime, 3.0),
-    (CurrentDimension::Dim05, EchoId::Shield, 3.0),
-    (CurrentDimension::Dim06, EchoId::Magnet, 3.0),
-    (CurrentDimension::Dim07, EchoId::Glide, 3.5),
-    (CurrentDimension::Dim08, EchoId::Dash, 3.5),
-    (CurrentDimension::Dim09, EchoId::SlowTime, 4.0),
-    (CurrentDimension::Dim10, EchoId::Shield, 4.0),
+/// Entrada de cada dimensión: planeta + Eco que otorga + anillo (0, 1 o 2).
+pub const PLANETS: [(CurrentDimension, EchoId, f32, u8); 10] = [
+    (CurrentDimension::Dim01, EchoId::Dash, 2.5, 0),
+    (CurrentDimension::Dim02, EchoId::Magnet, 2.5, 0),
+    (CurrentDimension::Dim03, EchoId::Glide, 2.5, 0),
+    (CurrentDimension::Dim04, EchoId::SlowTime, 3.0, 1),
+    (CurrentDimension::Dim05, EchoId::Shield, 3.0, 1),
+    (CurrentDimension::Dim06, EchoId::Magnet, 3.0, 1),
+    (CurrentDimension::Dim07, EchoId::Glide, 3.5, 1),
+    (CurrentDimension::Dim08, EchoId::Dash, 3.5, 2),
+    (CurrentDimension::Dim09, EchoId::SlowTime, 4.0, 2),
+    (CurrentDimension::Dim10, EchoId::Shield, 4.0, 2),
 ];
 
-/// Planeta mÃ¡s cercano dentro del rango de entrada.
+/// Dimensiones completadas en esta sesión (se persiste vía save).
+///
+/// Se siembra desde `CurrentSave` al entrar al Hub, así que reiniciar el juego
+/// conserva los anillos ya abiertos.
+#[derive(Resource, Debug, Default)]
+pub struct CompletedDimensions(pub std::collections::BTreeSet<CurrentDimension>);
+
+impl CompletedDimensions {
+    pub fn mark(&mut self, dimension: CurrentDimension) {
+        self.0.insert(dimension);
+    }
+
+    /// Reconstruye el progreso desde un save.
+    pub fn restore_from(&mut self, data: &scar_save::SaveData) {
+        self.0.clear();
+        for progress in &data.dimensions {
+            if !progress.completed {
+                continue;
+            }
+            if let Some(dimension) = PLANETS
+                .iter()
+                .find(|(current, _, _, _)| current.id() == progress.dimension)
+                .map(|(current, _, _, _)| *current)
+            {
+                self.0.insert(dimension);
+            }
+        }
+    }
+
+    pub fn count_in_ring(&self, ring: u8) -> usize {
+        PLANETS
+            .iter()
+            .filter(|(dimension, _, _, planet_ring)| {
+                *planet_ring == ring && self.0.contains(dimension)
+            })
+            .count()
+    }
+
+    /// ¿Está el anillo abierto? El anillo 0 siempre; el resto requiere `RING_GATE`
+    /// dimensiones del anillo anterior.
+    pub fn is_ring_unlocked(&self, ring: u8) -> bool {
+        ring == 0 || self.count_in_ring(ring - 1) >= RING_GATE
+    }
+
+    /// Anillo más alto abierto (para la UI).
+    pub fn unlocked_rings(&self) -> u8 {
+        (0..3).filter(|ring| self.is_ring_unlocked(*ring)).count() as u8
+    }
+}
+
+/// Planeta más cercano dentro del rango de entrada.
 #[derive(Resource, Debug, Default)]
 pub struct DockTarget(pub Option<CurrentDimension>);
 
@@ -56,11 +112,12 @@ pub struct HubPlugin;
 impl Plugin for HubPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<DockTarget>()
+            .init_resource::<CompletedDimensions>()
             .add_systems(OnEnter(InGameState::Hub), spawn_hub)
             .add_systems(
                 Update,
-                // Sale de la dimensiÃ³n al completarla: NO debe ir dentro de
-                // `run_if(in_state(InGameState::Hub))` o nunca se ejecutarÃ­a.
+                // Sale de la dimensión al completarla: NO debe ir dentro de
+                // `run_if(in_state(InGameState::Hub))` o nunca se ejecutaría.
                 hub_on_dimension_completed.run_if(in_state(InGameState::Dimension)),
             )
             .add_systems(
@@ -82,7 +139,14 @@ fn spawn_hub(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut progress: ResMut<CompletedDimensions>,
+    // Opcional: el Hub funciona sin el plugin de guardado (tests aislados).
+    current: Option<Res<scar_save::CurrentSave>>,
 ) {
+    // Restaura el progreso persistido antes de decidir qué anillos están abiertos.
+    if let Some(data) = current.as_ref().and_then(|current| current.data.as_ref()) {
+        progress.restore_from(data);
+    }
     // `DockTarget` se elimina al salir del Hub: se recrea en cada entrada.
     commands.init_resource::<DockTarget>();
     commands.insert_resource(HubState);
@@ -124,16 +188,30 @@ fn spawn_hub(
         DespawnOnExit(InGameState::Hub),
     ));
 
-    // Planetas en anillo.
-    for (index, (dimension, _echo, radius)) in PLANETS.iter().enumerate() {
-        let angle = index as f32 / PLANETS.len() as f32 * std::f32::consts::TAU;
-        let distance = 22.0 + (index % 3) as f32 * 6.0;
+    // Planetas en anillo, ordenados por anillos concéntricos.
+    for (index, (dimension, _echo, radius, ring)) in PLANETS.iter().enumerate() {
+        let in_ring = PLANETS
+            .iter()
+            .filter(|(_, _, _, other)| other == ring)
+            .count();
+        let position_in_ring = PLANETS[..index]
+            .iter()
+            .filter(|(_, _, _, other)| other == ring)
+            .count();
+        let angle = position_in_ring as f32 / in_ring as f32 * std::f32::consts::TAU;
+        // Anillo 0 cerca, anillo 2 lejos: la distancia comunica la progresión.
+        let distance = 18.0 + *ring as f32 * 10.0;
         let position = Vec3::new(
             angle.cos() * distance,
-            (index as f32 - 4.5) * 1.2,
+            (position_in_ring as f32 - (in_ring as f32 - 1.0) * 0.5) * 1.6,
             angle.sin() * distance,
         );
-        let color = Color::hsl((index as f32) * 36.0, 0.85, 0.55);
+        let locked = !progress.is_ring_unlocked(*ring);
+        let mut color = Color::hsl((index as f32) * 36.0, 0.85, 0.55);
+        if locked {
+            // Un anillo cerrado se ve apagado: el jugador sabe que falta progreso.
+            color = color.mix(&Color::srgb(0.25, 0.25, 0.3), 0.75);
+        }
         commands.spawn((
             Name::new(format!("planet_{:?}", dimension)),
             Planet {
@@ -143,7 +221,11 @@ fn spawn_hub(
             Mesh3d(meshes.add(Sphere::new(*radius))),
             MeshMaterial3d(materials.add(StandardMaterial {
                 base_color: color,
-                emissive: color.to_linear() * 0.35,
+                emissive: if locked {
+                    LinearRgba::new(0.05, 0.05, 0.06, 1.0)
+                } else {
+                    color.to_linear() * 0.35
+                },
                 perceptual_roughness: 0.8,
                 ..default()
             })),
@@ -172,7 +254,7 @@ fn hub_flight(
     }
 }
 
-/// Integra la posiciÃ³n de la nave dentro del Hub.
+/// Integra la posición de la nave dentro del Hub.
 fn hub_clamp_position(
     time: Res<Time>,
     mut query: Query<(&mut Transform, &Velocity), With<HubShip>>,
@@ -186,10 +268,11 @@ fn hub_clamp_position(
     }
 }
 
-/// Calcula el planeta mÃ¡s cercano dentro de `DOCK_DISTANCE`.
+/// Calcula el planeta más cercano dentro de `DOCK_DISTANCE` al que se puede entrar.
 fn hub_update_dock_target(
     ship: Query<&Transform, With<HubShip>>,
     planets: Query<(&Transform, &Planet), Without<HubShip>>,
+    progress: Res<CompletedDimensions>,
     mut target: ResMut<DockTarget>,
 ) {
     let Ok(ship) = ship.single() else {
@@ -197,6 +280,10 @@ fn hub_update_dock_target(
     };
     let mut best: Option<(f32, CurrentDimension)> = None;
     for (transform, planet) in &planets {
+        let ring = ring_of(planet.dimension);
+        if !progress.is_ring_unlocked(ring) {
+            continue;
+        }
         let distance = ship.translation.distance(transform.translation) - planet.radius;
         if distance <= DOCK_DISTANCE && best.is_none_or(|(current, _)| distance < current) {
             best = Some((distance, planet.dimension));
@@ -205,7 +292,16 @@ fn hub_update_dock_target(
     target.0 = best.map(|(_, dimension)| dimension);
 }
 
-/// Entra a la dimensiÃ³n del planeta mÃ¡s cercano al pulsar Interact.
+/// Anillo al que pertenece una dimensión.
+pub fn ring_of(dimension: CurrentDimension) -> u8 {
+    PLANETS
+        .iter()
+        .find(|(planet_dim, _, _, _)| *planet_dim == dimension)
+        .map(|(_, _, _, ring)| *ring)
+        .unwrap_or(0)
+}
+
+/// Entra a la dimensión del planeta más cercano al pulsar Interact.
 fn hub_enter_dimension(
     target: Res<DockTarget>,
     actions: Res<PlayerActions>,
@@ -220,21 +316,23 @@ fn hub_enter_dimension(
     }
 }
 
-/// Vuelve al Hub al completar una dimensiÃ³n y aplica su Eco.
+/// Vuelve al Hub al completar una dimensión y aplica su Eco.
 fn hub_on_dimension_completed(
     mut completed: MessageReader<DimensionCompleted>,
     mut unlocked: MessageWriter<scar_core::messages::EchoUnlocked>,
     mut modifiers: ResMut<PlayerModifiers>,
+    mut progress: ResMut<CompletedDimensions>,
     mut next: ResMut<NextState<InGameState>>,
 ) {
     for message in completed.read() {
         if !message.success {
             continue;
         }
+        progress.mark(message.dimension);
         let echo = PLANETS
             .iter()
-            .find(|(dimension, _, _)| *dimension == message.dimension)
-            .map(|(_, echo, _)| *echo);
+            .find(|(dimension, _, _, _)| *dimension == message.dimension)
+            .map(|(_, echo, _, _)| *echo);
         if let Some(echo) = echo {
             unlocked.write(scar_core::messages::EchoUnlocked { echo });
             modifiers.apply(echo);
@@ -244,7 +342,78 @@ fn hub_on_dimension_completed(
 }
 
 fn despawn_hub(mut commands: Commands) {
-    // DespawnOnExit(InGameState::Hub) cubre las entidades; aquÃ­ se liberan resources.
+    // DespawnOnExit(InGameState::Hub) cubre las entidades; aquí se liberan resources.
     commands.remove_resource::<HubState>();
     commands.remove_resource::<DockTarget>();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ring_zero_is_always_unlocked() {
+        let progress = CompletedDimensions::default();
+        assert!(progress.is_ring_unlocked(0));
+        assert!(!progress.is_ring_unlocked(1));
+    }
+
+    #[test]
+    fn ring_opens_after_gate() {
+        let mut progress = CompletedDimensions::default();
+        progress.mark(CurrentDimension::Dim01);
+        assert!(!progress.is_ring_unlocked(1), "1 de 2 no basta");
+        progress.mark(CurrentDimension::Dim02);
+        assert!(progress.is_ring_unlocked(1), "2 de 2 abre el anillo 1");
+        assert!(!progress.is_ring_unlocked(2));
+    }
+
+    #[test]
+    fn echoes_never_gate_rings() {
+        // La progresión solo depende de dimensiones completadas, no de Ecos.
+        let mut progress = CompletedDimensions::default();
+        for dimension in [
+            CurrentDimension::Dim01,
+            CurrentDimension::Dim02,
+            CurrentDimension::Dim03,
+        ] {
+            progress.mark(dimension);
+        }
+        assert!(progress.is_ring_unlocked(1));
+        assert_eq!(progress.unlocked_rings(), 2);
+    }
+
+    #[test]
+    fn rings_are_3_4_3() {
+        let mut counts = [0; 3];
+        for (_, _, _, ring) in PLANETS {
+            counts[ring as usize] += 1;
+        }
+        assert_eq!(counts, [3, 4, 3]);
+    }
+
+    #[test]
+    fn progress_is_restored_from_save() {
+        use scar_save::{SaveData, data::DimensionProgress};
+
+        let mut save = SaveData::default();
+        save.dimension_mut(scar_core::states::DimensionId::Dim01)
+            .completed = true;
+        save.dimension_mut(scar_core::states::DimensionId::Dim03)
+            .completed = true;
+        // Una dimensión no completada no debe abrir nada.
+        save.dimension_mut(scar_core::states::DimensionId::Dim05);
+        let progress_list: Vec<DimensionProgress> = save.dimensions.clone();
+
+        let mut progress = CompletedDimensions::default();
+        progress.restore_from(&save);
+        assert_eq!(progress.0.len(), 2);
+        assert!(progress.is_ring_unlocked(1), "2 dimensiones del anillo 0");
+        assert!(!progress.is_ring_unlocked(2));
+        assert_eq!(
+            progress_list.len(),
+            3,
+            "el save conserva también la no completada"
+        );
+    }
 }

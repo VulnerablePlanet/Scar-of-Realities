@@ -1,12 +1,12 @@
-//! Contorno geomÃƒÂ©trico en pantalla (S1B-05) con prepass de profundidad y normales.
+//! Contorno geomÃ©trico en pantalla (S1B-05) con prepass de profundidad y normales.
 //!
 //! Lee las texturas del prepass y dibuja tinta donde hay discontinuidad de
 //! profundidad relativa o de normal, en una cruz de 4 vecinos. Se compone en un
-//! pase de postproceso propio, con `ViewTarget::post_process_write` (patrÃƒÂ³n del
+//! pase de postproceso propio, con `ViewTarget::post_process_write` (patrÃ³n del
 //! ejemplo oficial `custom_post_processing` de Bevy 0.20).
 //!
 //! Coste separado: el prepass (DepthPrepass/NormalPrepass) y el filtro. La
-//! comparaciÃƒÂ³n A/B con el contorno por material se hace en `style_spike`.
+//! comparaciÃ³n A/B con el contorno por material se hace en `style_spike`.
 
 use bevy::core_pipeline::prepass::{DepthPrepass, NormalPrepass, ViewPrepassTextures};
 use bevy::core_pipeline::schedule::Core3d;
@@ -42,7 +42,7 @@ pub struct OutlineSettings {
     pub depth_threshold: f32,
     /// Diferencia de normal (1 - dot) que se considera borde.
     pub normal_threshold: f32,
-    /// Grosor del muestreo en pÃƒÂ­xeles.
+    /// Grosor del muestreo en pÃ­xeles.
     pub thickness: f32,
 }
 
@@ -64,7 +64,7 @@ impl OutlineSettings {
     }
 }
 
-/// Plugin del contorno geomÃƒÂ©trico.
+/// Plugin del contorno geomÃ©trico.
 pub struct ScreenOutlinePlugin;
 
 impl Plugin for ScreenOutlinePlugin {
@@ -117,7 +117,7 @@ fn init_outline_pipeline(
                 texture_2d(TextureSampleType::Float { filterable: true }),
                 // Sampler del color.
                 sampler(SamplerBindingType::Filtering),
-                // Profundidad del prepass (no filtrar; multisampled por el MSAA de la cÃ¡mara).
+                // Profundidad del prepass (no filtrar; multisampled por el MSAA de la cámara).
                 texture_depth_2d(),
                 // Normales del prepass.
                 texture_2d(TextureSampleType::Float { filterable: false }),
@@ -254,7 +254,7 @@ fn outline_pass(
     render_pass.draw(0..3, 0..1);
 }
 
-/// AÃƒÂ±ade el prepass necesario a una cÃƒÂ¡mara y activa el contorno.
+/// AÃ±ade el prepass necesario a una cÃ¡mara y activa el contorno.
 pub fn enable_outline_on_camera(
     commands: &mut Commands,
     camera: Entity,
