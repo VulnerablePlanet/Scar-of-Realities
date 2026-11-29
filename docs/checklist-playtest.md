@@ -7,7 +7,7 @@ Mínimo: 5 personas. Duración por sesión: 20-30 min.
 ## Preparación
 
 - [ ] Build de playtest (`cargo build -p scar_app` en perfil dev o dist) y `scar.exe` listo.
-- [ ] Controles impresos/resumidos: WASD/ flechas mover, ratón no usado aún, Espacio disparar, Enter interactuar, Shift impulso.
+- [ ] Controles impresos/resumidos (actualizados): WASD mover, Q/E subir/bajar en el Hub, Espacio disparar, Enter interactuar/entrar a dimensión, Shift impulso, Esc pausa.
 - [ ] Un facilitador (no juega) y un observador que toma notas.
 - [ ] Consentimiento: grabar pantalla y audio de voz (opcional), y qué se hace con los datos.
 - [ ] Formulario corto (post-sesión): 5 preguntas, escala 1-5 + 2 abiertas.
