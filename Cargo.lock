@@ -5259,6 +5259,7 @@ name = "scar_dim_01"
 version = "0.1.0"
 dependencies = [
  "bevy",
+ "scar_audio",
  "scar_core",
  "scar_kit_combat",
 ]

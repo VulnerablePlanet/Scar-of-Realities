@@ -66,6 +66,33 @@ pub struct SfxRequest {
     pub gain: f32,
 }
 
+impl SfxRequest {
+    pub fn new(path: impl Into<String>) -> Self {
+        Self {
+            path: path.into(),
+            gain: 1.0,
+        }
+    }
+
+    pub fn with_gain(mut self, gain: f32) -> Self {
+        self.gain = gain;
+        self
+    }
+}
+
+/// Rutas de los efectos del prototipo (generados con `tools/make_sfx.py`).
+///
+/// Son placeholders funcionales: el diseño de sonido final es trabajo de audio
+/// y reemplazarlos no debe tocar código de gameplay.
+pub mod sfx {
+    pub const SHOOT: &str = "audio/sfx/shoot.wav";
+    pub const HIT: &str = "audio/sfx/hit.wav";
+    pub const EXPLODE: &str = "audio/sfx/explode.wav";
+    pub const PICKUP: &str = "audio/sfx/pickup.wav";
+    pub const JUMP: &str = "audio/sfx/jump.wav";
+    pub const CHECKPOINT: &str = "audio/sfx/checkpoint.wav";
+}
+
 /// Entidad que reproduce la música actual.
 #[derive(Component, Debug)]
 pub struct MusicPlayer;
