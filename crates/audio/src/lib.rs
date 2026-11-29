@@ -1,12 +1,17 @@
 //! Audio del juego: reproducción de música y SFX con reloj alineado al audio.
 //!
-//! El reloj de la dimensión de ritmo se basa en `AudioSink::position`
-//! (verificado en Bevy 0.20.1), no en `Time` del frame: `Time` acumula deriva
-//! contra el dispositivo de audio (medido: -5 ms tras 3 s, con jitter p95 de
-//! 0,011 ms).
+//! El reloj de la dimensión de ritmo se basa en la posición que reporta el
+//! backend de audio (verificado en Bevy 0.20.1: `AudioSink::position`), no en
+//! `Time` del frame: `Time` acumula deriva contra el dispositivo de audio
+//! (medido: -5 ms tras 3 s, con jitter p95 de 0,011 ms).
 //!
 //! Regla: ningún sistema de gameplay reproduce audio directamente; se pide por
-//! [`MusicRequest`] / [`SfxRequest`] y este crate lo ejecuta.
+//! [`MusicRequest`] / [`SfxRequest`] y este crate lo ejecuta. La política de
+//! mezcla (prioridades, voces, ducking) vive en [`mix`].
+//!
+//! Decisión de backend y streaming: ADR 0010.
+
+pub mod mix;
 
 use bevy::audio::{AudioSink, AudioSinkPlayback, PlaybackSettings, Volume};
 use bevy::prelude::*;
@@ -98,20 +103,39 @@ pub mod sfx {
 pub struct MusicPlayer;
 
 /// Reloj de la canción actual, leído del sink de audio.
+///
+/// `running = false` significa "posición no válida" (aún no hay sink, o está
+/// parado), NO `0.0`: el primer segundo de reproducción es el peor tramo para
+/// asumir sincronía y no debe puntuarse (ADR 0010).
 #[derive(Resource, Debug, Default)]
 pub struct SongClock {
     /// Posición de la canción en segundos (la da el audio).
     pub position: f32,
     /// Posición del frame anterior (para detectar un frame perdido).
     pub previous: f32,
-    /// La canción está sonando.
-    pub playing: bool,
+    /// El backend confirma que la pista avanza.
+    pub running: bool,
+    /// Cambia con cada canción nueva: invalida estado de la anterior.
+    pub epoch: u64,
 }
 
 impl SongClock {
     /// Diferencia entre frames: si es mayor que un frame típico, hubo salto.
     pub fn delta(&self) -> f32 {
         (self.position - self.previous).max(0.0)
+    }
+
+    /// Posición válida para puntuar (`None` mientras arranca o está parado).
+    pub fn playable_position(&self) -> Option<f32> {
+        self.running.then_some(self.position)
+    }
+
+    /// Arranca una canción nueva: invalida la posición anterior.
+    pub fn start(&mut self) {
+        self.epoch += 1;
+        self.position = 0.0;
+        self.previous = 0.0;
+        self.running = false;
     }
 }
 
@@ -121,6 +145,9 @@ impl Plugin for AudioPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<AudioSettings>()
             .init_resource::<SongClock>()
+            .init_resource::<mix::DuckingState>()
+            .init_resource::<mix::ActiveVoices>()
+            .init_resource::<mix::VoiceBudget>()
             .add_message::<MusicRequest>()
             .add_message::<StopMusic>()
             .add_message::<SfxRequest>()
@@ -140,6 +167,7 @@ fn handle_music_requests(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
     settings: Res<AudioSettings>,
+    mut clock: ResMut<SongClock>,
     mut requests: MessageReader<MusicRequest>,
     mut stops: MessageReader<StopMusic>,
     music: Query<Entity, With<MusicPlayer>>,
@@ -158,10 +186,13 @@ fn handle_music_requests(
             AudioPlayer::new(asset_server.load(path)),
             PlaybackSettings::LOOP.with_volume(settings.music()),
         ));
+        // Canción nueva: la posición anterior deja de valer.
+        clock.start();
     } else if stop {
         for entity in &music {
             commands.entity(entity).despawn();
         }
+        clock.running = false;
     }
     Ok(())
 }
@@ -188,12 +219,13 @@ fn handle_sfx_requests(
 /// Lee la posición real del audio para que la lógica de ritmo use ese reloj.
 fn update_song_clock(sinks: Query<&AudioSink, With<MusicPlayer>>, mut clock: ResMut<SongClock>) {
     let Ok(sink) = sinks.single() else {
-        clock.playing = false;
+        clock.running = false;
         return;
     };
     clock.previous = clock.position;
     clock.position = sink.position().as_secs_f32();
-    clock.playing = !sink.is_paused();
+    // Pausado no avanza: no es una posición válida para puntuar.
+    clock.running = !sink.is_paused();
 }
 
 #[cfg(test)]
@@ -215,10 +247,39 @@ mod tests {
         let mut clock = SongClock {
             position: 2.0,
             previous: 1.5,
-            playing: true,
+            running: true,
+            epoch: 0,
         };
         assert!((clock.delta() - 0.5).abs() < 1.0e-6);
         clock.position = 1.0; // reinicio de canción
         assert_eq!(clock.delta(), 0.0);
+    }
+
+    #[test]
+    fn clock_is_not_playable_until_running() {
+        let mut clock = SongClock::default();
+        assert_eq!(
+            clock.playable_position(),
+            None,
+            "0.0 no es válido al arrancar"
+        );
+        clock.running = true;
+        clock.position = 1.25;
+        assert_eq!(clock.playable_position(), Some(1.25));
+    }
+
+    #[test]
+    fn starting_a_song_invalidates_the_previous_position() {
+        let mut clock = SongClock {
+            position: 12.0,
+            previous: 11.9,
+            running: true,
+            epoch: 3,
+        };
+        clock.start();
+        assert_eq!(clock.epoch, 4);
+        assert_eq!(clock.position, 0.0);
+        assert!(!clock.running, "no puntúa hasta que el audio avance");
+        assert_eq!(clock.playable_position(), None);
     }
 }
