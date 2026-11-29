@@ -1,22 +1,28 @@
-//! Tests de la UI headless: el HUD reacciona a estados y mensajes, sin GPU.
+//! Tests de la UI headless: menú principal, HUD y pausa sin ventana ni GPU.
 
+use bevy::app::AppExit;
 use bevy::prelude::*;
 use bevy::state::app::StatesPlugin;
-use scar_core::input::PlayerActions;
-use scar_core::messages::{DimensionCompleted, DockPrompt, EchoUnlocked};
+use scar_core::input::{PlayerAction, PlayerActions};
+use scar_core::messages::{DimensionCompleted, DockPrompt, EchoUnlocked, SaveAvailable};
 use scar_core::states::{AppState, CurrentDimension, InGameState};
 use scar_ui::UiPlugin;
-use scar_ui::menus::PauseState;
+use scar_ui::menus::{MainMenuOption, MainMenuSelection, PauseMenuOption, PauseState};
+use std::time::Duration;
 
 fn headless_app() -> App {
     let mut app = App::new();
     app.add_plugins(MinimalPlugins)
         .add_plugins(StatesPlugin)
+        .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+            Duration::from_secs_f32(1.0 / 60.0),
+        ))
         .init_resource::<Time>()
         .init_resource::<PlayerActions>()
         .add_message::<DimensionCompleted>()
         .add_message::<EchoUnlocked>()
         .add_message::<DockPrompt>()
+        .add_message::<SaveAvailable>()
         .init_state::<AppState>()
         .add_sub_state::<InGameState>()
         .add_sub_state::<CurrentDimension>()
@@ -31,29 +37,55 @@ fn goto(app: &mut App, state: AppState) {
     app.update();
 }
 
+fn tap_action(app: &mut App, action: PlayerAction) {
+    app.world_mut()
+        .resource_mut::<PlayerActions>()
+        .set(action, true);
+    app.update();
+    app.world_mut()
+        .resource_mut::<PlayerActions>()
+        .set(action, false);
+    app.update();
+}
+
+fn count_named(app: &mut App, expected_name: &str) -> usize {
+    app.world_mut()
+        .query::<&Name>()
+        .iter(app.world())
+        .filter(|name| name.as_str() == expected_name)
+        .count()
+}
+
+fn main_menu_options(app: &mut App) -> Vec<MainMenuOption> {
+    app.world_mut()
+        .query::<&MainMenuOption>()
+        .iter(app.world())
+        .copied()
+        .collect()
+}
+
 #[test]
 fn hud_spawns_and_despawns_with_state() {
     let mut app = headless_app();
     goto(&mut app, AppState::InGame);
-    // Un solo nodo con texto de HUD.
-    let hud = app
-        .world_mut()
-        .query_filtered::<Entity, With<Text>>()
-        .iter(app.world())
-        .count();
-    assert!(hud >= 1, "el HUD debe crearse al entrar en InGame");
+    assert_eq!(
+        count_named(&mut app, "hud"),
+        1,
+        "el HUD debe crearse al entrar en InGame"
+    );
 
-    app.world_mut()
-        .resource_mut::<NextState<AppState>>()
-        .set(AppState::Menu);
+    goto(&mut app, AppState::Menu);
     app.update();
-    app.update();
-    let hud = app
-        .world_mut()
-        .query_filtered::<Entity, With<Text>>()
-        .iter(app.world())
-        .count();
-    assert_eq!(hud, 0, "el HUD debe despawnearse al salir de InGame");
+    assert_eq!(
+        count_named(&mut app, "hud"),
+        0,
+        "el HUD debe despawnearse al salir a Menu"
+    );
+    assert_eq!(
+        count_named(&mut app, "main_menu"),
+        1,
+        "el menú principal debe aparecer en AppState::Menu"
+    );
 }
 
 #[test]
@@ -64,18 +96,127 @@ fn toast_appears_on_echo_unlocked() {
         echo: scar_core::messages::EchoId::Dash,
     });
     app.update();
-    let toasts = app
-        .world_mut()
-        .query_filtered::<Entity, With<Text>>()
+    assert_eq!(count_named(&mut app, "toast"), 1);
+}
+
+#[test]
+fn main_menu_spawns_in_menu_without_continue_by_default() {
+    let mut app = headless_app();
+    goto(&mut app, AppState::Menu);
+
+    assert_eq!(count_named(&mut app, "main_menu"), 1);
+    assert_eq!(count_named(&mut app, "main_menu_title"), 1);
+
+    let options = main_menu_options(&mut app);
+    assert_eq!(
+        options,
+        vec![
+            MainMenuOption::Play,
+            MainMenuOption::Settings,
+            MainMenuOption::Quit
+        ]
+    );
+    assert!(!options.contains(&MainMenuOption::Continue));
+}
+
+#[test]
+fn main_menu_shows_continue_only_when_save_is_available() {
+    let mut app = headless_app();
+    goto(&mut app, AppState::Menu);
+    assert!(!main_menu_options(&mut app).contains(&MainMenuOption::Continue));
+
+    app.world_mut()
+        .write_message(SaveAvailable { available: true });
+    app.update();
+
+    let options = main_menu_options(&mut app);
+    assert_eq!(
+        options,
+        vec![
+            MainMenuOption::Play,
+            MainMenuOption::Continue,
+            MainMenuOption::Settings,
+            MainMenuOption::Quit
+        ]
+    );
+
+    // Navegar a "Continuar" (índice 1) y confirmar.
+    tap_action(&mut app, PlayerAction::MoveBack);
+    assert_eq!(app.world().resource::<MainMenuSelection>().index, 1);
+    tap_action(&mut app, PlayerAction::Interact);
+
+    assert_eq!(
+        *app.world().resource::<State<AppState>>().get(),
+        AppState::InGame
+    );
+    assert_eq!(
+        *app.world().resource::<State<InGameState>>().get(),
+        InGameState::Hub
+    );
+}
+
+#[test]
+fn main_menu_play_enters_in_game_hub() {
+    let mut app = headless_app();
+    goto(&mut app, AppState::Menu);
+
+    tap_action(&mut app, PlayerAction::Interact);
+
+    assert_eq!(
+        *app.world().resource::<State<AppState>>().get(),
+        AppState::InGame
+    );
+    assert_eq!(
+        *app.world().resource::<State<InGameState>>().get(),
+        InGameState::Hub
+    );
+    assert_eq!(count_named(&mut app, "main_menu"), 0);
+}
+
+#[test]
+fn main_menu_settings_placeholder_stays_in_menu() {
+    let mut app = headless_app();
+    goto(&mut app, AppState::Menu);
+
+    // Sin save: índice 1 es "Ajustes".
+    tap_action(&mut app, PlayerAction::MoveBack);
+    tap_action(&mut app, PlayerAction::Interact);
+
+    assert_eq!(
+        *app.world().resource::<State<AppState>>().get(),
+        AppState::Menu
+    );
+    let mut notices = app.world_mut().query::<(&Name, &Text)>();
+    let notice_text = notices
         .iter(app.world())
-        .count();
-    assert!(toasts >= 2, "HUD + toast: {toasts}");
+        .find(|(name, _)| name.as_str() == "main_menu_notice")
+        .map(|(_, text)| text.0.clone())
+        .expect("existe el nodo de aviso de ajustes");
+    assert!(!notice_text.is_empty());
+}
+
+#[test]
+fn main_menu_quit_emits_app_exit_success() {
+    let mut app = headless_app();
+    goto(&mut app, AppState::Menu);
+
+    // Con MoveForward desde índice 0 hace wrap hasta "Salir".
+    tap_action(&mut app, PlayerAction::MoveForward);
+    app.world_mut()
+        .resource_mut::<PlayerActions>()
+        .set(PlayerAction::Interact, true);
+    app.update();
+
+    let exits: Vec<AppExit> = app
+        .world_mut()
+        .resource_mut::<Messages<AppExit>>()
+        .drain()
+        .collect();
+    assert_eq!(exits, vec![AppExit::Success]);
 }
 
 #[test]
 fn pause_toggles_and_freezes_time() {
-    use scar_core::input::PlayerAction;
-
     let mut app = headless_app();
     goto(&mut app, AppState::InGame);
     assert_eq!(
@@ -83,35 +224,18 @@ fn pause_toggles_and_freezes_time() {
         PauseState::Running
     );
 
-    app.world_mut()
-        .resource_mut::<PlayerActions>()
-        .set(PlayerAction::Pause, true);
-    app.update();
-    app.world_mut()
-        .resource_mut::<PlayerActions>()
-        .set(PlayerAction::Pause, false);
-    app.update();
-
+    tap_action(&mut app, PlayerAction::Pause);
     assert_eq!(
         *app.world().resource::<State<PauseState>>().get(),
         PauseState::Paused,
         "Esc debe pausar"
     );
-    // El tiempo virtual queda congelado.
     let before = app.world().resource::<Time<Virtual>>().elapsed_secs();
     app.update();
     let after = app.world().resource::<Time<Virtual>>().elapsed_secs();
     assert_eq!(before, after, "con pausa el tiempo virtual no avanza");
 
-    // Y se reanuda.
-    app.world_mut()
-        .resource_mut::<PlayerActions>()
-        .set(PlayerAction::Pause, true);
-    app.update();
-    app.world_mut()
-        .resource_mut::<PlayerActions>()
-        .set(PlayerAction::Pause, false);
-    app.update();
+    tap_action(&mut app, PlayerAction::Pause);
     assert_eq!(
         *app.world().resource::<State<PauseState>>().get(),
         PauseState::Running
@@ -120,8 +244,6 @@ fn pause_toggles_and_freezes_time() {
 
 #[test]
 fn pause_does_not_trigger_outside_in_game() {
-    use scar_core::input::PlayerAction;
-
     let mut app = headless_app();
     goto(&mut app, AppState::Menu);
     app.world_mut()
@@ -132,5 +254,51 @@ fn pause_does_not_trigger_outside_in_game() {
         *app.world().resource::<State<PauseState>>().get(),
         PauseState::Running,
         "en el menú no se pausa"
+    );
+}
+
+#[test]
+fn pause_return_to_menu_unpauses_virtual_time() {
+    let mut app = headless_app();
+    goto(&mut app, AppState::InGame);
+    tap_action(&mut app, PlayerAction::Pause);
+
+    assert_eq!(
+        *app.world().resource::<State<PauseState>>().get(),
+        PauseState::Paused
+    );
+    assert!(app.world().resource::<Time<Virtual>>().is_paused());
+
+    let pause_options: Vec<PauseMenuOption> = app
+        .world_mut()
+        .query::<&PauseMenuOption>()
+        .iter(app.world())
+        .copied()
+        .collect();
+    assert_eq!(
+        pause_options,
+        vec![PauseMenuOption::Resume, PauseMenuOption::ReturnToMenu]
+    );
+
+    // Bajar a "Volver al menú" y confirmar.
+    tap_action(&mut app, PlayerAction::MoveBack);
+    tap_action(&mut app, PlayerAction::Interact);
+
+    assert_eq!(
+        *app.world().resource::<State<AppState>>().get(),
+        AppState::Menu
+    );
+    assert_eq!(
+        *app.world().resource::<State<PauseState>>().get(),
+        PauseState::Running
+    );
+    assert!(!app.world().resource::<Time<Virtual>>().is_paused());
+
+    let before = app.world().resource::<Time<Virtual>>().elapsed_secs();
+    app.update();
+    let after = app.world().resource::<Time<Virtual>>().elapsed_secs();
+    assert!(
+        after > before,
+        "el tiempo virtual debe avanzar tras volver al menú ({before} -> {after})"
     );
 }

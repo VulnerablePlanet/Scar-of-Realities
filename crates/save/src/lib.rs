@@ -11,7 +11,9 @@
 //!   a medias si el juego se cierra durante el guardado.
 
 use bevy::prelude::*;
-use scar_core::messages::{DimensionCompleted, DimensionFailed, EchoUnlocked, PlayerModifiers};
+use scar_core::messages::{
+    DimensionCompleted, DimensionFailed, EchoUnlocked, PlayerModifiers, SaveAvailable,
+};
 use scar_core::states::AppState;
 use serde::Deserialize;
 use std::fs;
@@ -61,16 +63,19 @@ impl Plugin for SavePlugin {
             .init_resource::<CurrentSave>()
             .add_message::<SaveRequested>()
             .add_message::<SaveLoaded>()
+            .add_message::<SaveAvailable>()
             .add_message::<DimensionCompleted>()
             .add_message::<EchoUnlocked>()
             .add_message::<DimensionFailed>()
             .add_systems(Startup, load_save_on_startup)
+            .add_systems(OnEnter(AppState::Menu), publish_save_available_on_menu)
             .add_systems(
                 Update,
                 (
                     track_game_events_for_save,
                     handle_save_requests,
                     handle_load_requests,
+                    publish_save_available_on_change,
                 )
                     .chain(),
             );
@@ -260,7 +265,7 @@ fn apply_loaded_save(
     loaded: &mut MessageWriter<SaveLoaded>,
 ) {
     if !settings.enabled {
-        current.data = Some(empty_save());
+        current.data = None;
         loaded.write(SaveLoaded::Empty);
         return;
     }
@@ -275,13 +280,13 @@ fn apply_loaded_save(
             loaded.write(SaveLoaded::Ok(data));
         }
         Ok(None) => {
-            current.data = Some(empty_save());
+            current.data = None;
             loaded.write(SaveLoaded::Empty);
         }
         Err(error) => {
             // Un save roto no tumba el juego.
             tracing::error!("save no cargado: {error}");
-            current.data = Some(empty_save());
+            current.data = None;
             loaded.write(SaveLoaded::Failed(error.to_string()));
         }
     }
@@ -305,19 +310,28 @@ fn track_game_events_for_save(
     mut current: ResMut<CurrentSave>,
     mut requests: MessageWriter<SaveRequested>,
 ) {
-    let data = current.data.get_or_insert_with(empty_save);
-
     if let Some(time) = time
         && app_state
             .as_ref()
             .is_some_and(|state| *state.get() == AppState::InGame)
+        && let Some(data) = current.data.as_mut()
     {
         data.playtime_seconds += time.delta_secs_f64();
     }
 
-    let mut dirty = false;
+    let completed_events: Vec<DimensionCompleted> = completed.read().cloned().collect();
+    let unlocked_events: Vec<EchoUnlocked> = unlocked.read().cloned().collect();
+    let has_failed = !failed.is_empty();
+    for _ in failed.read() {}
 
-    for done in completed.read() {
+    if completed_events.is_empty() && unlocked_events.is_empty() && !has_failed {
+        return;
+    }
+
+    let data = current.data.get_or_insert_with(empty_save);
+    let mut dirty = has_failed;
+
+    for done in completed_events {
         let dim_id = done.dimension.id();
         data.player.last_dimension = Some(dim_id);
         if done.success {
@@ -328,15 +342,10 @@ fn track_game_events_for_save(
         dirty = true;
     }
 
-    for echo in unlocked.read() {
+    for echo in unlocked_events {
         if data.echoes.unlock(echo.echo) {
             dirty = true;
         }
-    }
-
-    for _failure in failed.read() {
-        // Principio de aislamiento de fallos: autoguardar antes de volver al Hub.
-        dirty = true;
     }
 
     if dirty {
@@ -379,4 +388,25 @@ fn handle_load_requests(
         return;
     }
     apply_loaded_save(&settings, &mut current, &mut modifiers, &mut loaded);
+}
+
+fn publish_save_available_on_menu(
+    current: Res<CurrentSave>,
+    mut writer: MessageWriter<SaveAvailable>,
+) {
+    writer.write(SaveAvailable {
+        available: current.data.is_some(),
+    });
+}
+
+fn publish_save_available_on_change(
+    mut last_available: Local<Option<bool>>,
+    current: Res<CurrentSave>,
+    mut writer: MessageWriter<SaveAvailable>,
+) {
+    let available = current.data.is_some();
+    if *last_available != Some(available) {
+        *last_available = Some(available);
+        writer.write(SaveAvailable { available });
+    }
 }

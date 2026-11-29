@@ -208,3 +208,48 @@ fn ecs_autosave_and_reload_restores_progress_and_echoes() {
 
     std::fs::remove_dir_all(dir).ok();
 }
+
+#[test]
+fn empty_save_dir_leaves_current_save_none_until_saved() {
+    use scar_core::messages::SaveAvailable;
+
+    let dir = temp_save_dir("empty_until_saved");
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins)
+        .add_plugins(StatesPlugin)
+        .init_state::<AppState>()
+        .init_resource::<PlayerModifiers>()
+        .insert_resource(SaveSettings {
+            directory: dir.clone(),
+            ..Default::default()
+        })
+        .add_plugins(SavePlugin);
+
+    app.update();
+    assert!(app.world().resource::<CurrentSave>().data.is_none());
+    let initial: Vec<bool> = app
+        .world_mut()
+        .resource_mut::<Messages<SaveAvailable>>()
+        .drain()
+        .map(|msg| msg.available)
+        .collect();
+    assert_eq!(initial, vec![false]);
+
+    app.world_mut().write_message(DimensionCompleted {
+        dimension: CurrentDimension::Dim01,
+        success: true,
+    });
+    app.update();
+    app.update();
+
+    assert!(app.world().resource::<CurrentSave>().data.is_some());
+    let updated: Vec<bool> = app
+        .world_mut()
+        .resource_mut::<Messages<SaveAvailable>>()
+        .drain()
+        .map(|msg| msg.available)
+        .collect();
+    assert_eq!(updated, vec![true]);
+
+    std::fs::remove_dir_all(dir).ok();
+}
