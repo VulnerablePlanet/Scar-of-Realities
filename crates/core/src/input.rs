@@ -18,10 +18,12 @@ pub enum PlayerAction {
     Shoot,
     Interact,
     Boost,
+    /// Abrir/cerrar pausa o menú.
+    Pause,
 }
 
 impl PlayerAction {
-    pub const ALL: [PlayerAction; 9] = [
+    pub const ALL: [PlayerAction; 10] = [
         PlayerAction::MoveForward,
         PlayerAction::MoveBack,
         PlayerAction::MoveLeft,
@@ -31,6 +33,7 @@ impl PlayerAction {
         PlayerAction::Shoot,
         PlayerAction::Interact,
         PlayerAction::Boost,
+        PlayerAction::Pause,
     ];
 }
 
@@ -99,6 +102,7 @@ pub fn default_binding(action: PlayerAction) -> &'static [KeyCode] {
         PlayerAction::Shoot => &[KeyCode::Space],
         PlayerAction::Interact => &[KeyCode::Enter],
         PlayerAction::Boost => &[KeyCode::ShiftLeft],
+        PlayerAction::Pause => &[KeyCode::Escape, KeyCode::KeyP],
     }
 }
 

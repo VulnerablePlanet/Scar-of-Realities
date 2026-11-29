@@ -6,6 +6,7 @@ use scar_core::input::PlayerActions;
 use scar_core::messages::{DimensionCompleted, DockPrompt, EchoUnlocked};
 use scar_core::states::{AppState, CurrentDimension, InGameState};
 use scar_ui::UiPlugin;
+use scar_ui::menus::PauseState;
 
 fn headless_app() -> App {
     let mut app = App::new();
@@ -69,4 +70,67 @@ fn toast_appears_on_echo_unlocked() {
         .iter(app.world())
         .count();
     assert!(toasts >= 2, "HUD + toast: {toasts}");
+}
+
+#[test]
+fn pause_toggles_and_freezes_time() {
+    use scar_core::input::PlayerAction;
+
+    let mut app = headless_app();
+    goto(&mut app, AppState::InGame);
+    assert_eq!(
+        *app.world().resource::<State<PauseState>>().get(),
+        PauseState::Running
+    );
+
+    app.world_mut()
+        .resource_mut::<PlayerActions>()
+        .set(PlayerAction::Pause, true);
+    app.update();
+    app.world_mut()
+        .resource_mut::<PlayerActions>()
+        .set(PlayerAction::Pause, false);
+    app.update();
+
+    assert_eq!(
+        *app.world().resource::<State<PauseState>>().get(),
+        PauseState::Paused,
+        "Esc debe pausar"
+    );
+    // El tiempo virtual queda congelado.
+    let before = app.world().resource::<Time<Virtual>>().elapsed_secs();
+    app.update();
+    let after = app.world().resource::<Time<Virtual>>().elapsed_secs();
+    assert_eq!(before, after, "con pausa el tiempo virtual no avanza");
+
+    // Y se reanuda.
+    app.world_mut()
+        .resource_mut::<PlayerActions>()
+        .set(PlayerAction::Pause, true);
+    app.update();
+    app.world_mut()
+        .resource_mut::<PlayerActions>()
+        .set(PlayerAction::Pause, false);
+    app.update();
+    assert_eq!(
+        *app.world().resource::<State<PauseState>>().get(),
+        PauseState::Running
+    );
+}
+
+#[test]
+fn pause_does_not_trigger_outside_in_game() {
+    use scar_core::input::PlayerAction;
+
+    let mut app = headless_app();
+    goto(&mut app, AppState::Menu);
+    app.world_mut()
+        .resource_mut::<PlayerActions>()
+        .set(PlayerAction::Pause, true);
+    app.update();
+    assert_eq!(
+        *app.world().resource::<State<PauseState>>().get(),
+        PauseState::Running,
+        "en el menú no se pausa"
+    );
 }

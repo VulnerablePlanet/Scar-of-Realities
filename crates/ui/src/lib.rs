@@ -1,10 +1,12 @@
 //! UI del juego: HUD y pantallas.
 //!
 //! Reglas:
-//! - La UI nunca lee resources internos de una dimensión: se alimenta de
+//! - La UI nunca lee resources internos de una dimensiÃ³n: se alimenta de
 //!   `Messages` del dominio (`DimensionCompleted`, `EchoUnlocked`).
 //! - Todo nodo se marca con `DespawnOnExit` del estado en el que vive.
-//! - La tipografía usa la fuente por defecto de Bevy (`default_font`).
+//! - La tipografÃ­a usa la fuente por defecto de Bevy (`default_font`).
+
+pub mod menus;
 
 use bevy::prelude::*;
 use bevy::state::state_scoped::DespawnOnExit;
@@ -18,6 +20,7 @@ impl Plugin for UiPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(OnEnter(AppState::InGame), spawn_hud)
             .add_systems(OnEnter(InGameState::Hub), spawn_hub_prompt)
+            .add_plugins(menus::MenusPlugin)
             .add_systems(
                 Update,
                 (update_hud, show_toast, update_dock_prompt).run_if(in_state(AppState::InGame)),
@@ -73,7 +76,7 @@ fn spawn_hub_prompt(mut commands: Commands) {
             left: px(24),
             ..default()
         },
-        Text::new("WASD mover  Q/E subir-bajar  Enter entrar a la dimensión"),
+        Text::new("WASD mover  Q/E subir-bajar  Enter entrar a la dimensiÃ³n"),
         font,
         color,
         DespawnOnExit(InGameState::Hub),
@@ -97,7 +100,7 @@ fn spawn_hub_prompt(mut commands: Commands) {
     ));
 }
 
-/// Texto del aviso de entrada a dimensión.
+/// Texto del aviso de entrada a dimensiÃ³n.
 #[derive(Component)]
 struct DockPromptText;
 
@@ -130,7 +133,7 @@ fn update_hud(
     let location = match game.get() {
         InGameState::Hub => "Hub".to_string(),
         InGameState::Dimension => format!(
-            "Dimensión {:?}",
+            "DimensiÃ³n {:?}",
             dimension.map(|state| *state.get()).unwrap_or_default()
         ),
     };
@@ -152,9 +155,9 @@ fn show_toast(
     let mut message: Option<String> = None;
     for done in completed.read() {
         message = Some(if done.success {
-            format!("¡Dimensión {:?} completada!", done.dimension)
+            format!("Â¡DimensiÃ³n {:?} completada!", done.dimension)
         } else {
-            format!("Dimensión {:?} abandonada", done.dimension)
+            format!("DimensiÃ³n {:?} abandonada", done.dimension)
         });
     }
     for echo in unlocked.read() {
