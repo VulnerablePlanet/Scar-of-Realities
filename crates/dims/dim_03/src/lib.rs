@@ -1,6 +1,6 @@
-//! Dimension 03: plataformas con fÃƒÆ’Ã‚Âsica (kit de plataformas).
+//! Dimension 03: plataformas con fÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šsica (kit de plataformas).
 //!
-//! Contrato de dimensiÃƒÆ’Ã‚Â³n (ver `scar_core::dimension`):
+//! Contrato de dimensiÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n (ver `scar_core::dimension`):
 //! - sistemas filtrados por `in_state(CurrentDimension::Dim03)`,
 //! - assets en `OnEnter` dentro de `DimensionLifecycle::Load`,
 //! - entidades con `DespawnOnExit(InGameState::Dimension)`,
@@ -15,9 +15,9 @@ use scar_kit_platforming::{
     Goal, JumpState, Platform, PlatformPlayer, PlatformVelocity, PlatformingKitPlugin,
 };
 
-/// PosiciÃƒÆ’Ã‚Â³n de inicio del jugador.
+/// PosiciÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n de inicio del jugador.
 pub const START: Vec3 = Vec3::new(0.0, 6.0, 0.0);
-/// ExtensiÃƒÆ’Ã‚Â³n del plano de suelo.
+/// ExtensiÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n del plano de suelo.
 pub const GROUND_HALF: Vec3 = Vec3::new(12.0, 0.5, 4.0);
 /// Altura a la que se coloca la meta.
 pub const GOAL_HEIGHT: f32 = 5.0;
@@ -43,14 +43,19 @@ impl Dimension for Dim03Plugin {
         )
         .add_systems(
             Update,
-            (dim03_fall_reset, dim03_reach_goal, dim03_timer)
+            (
+                dim03_fall_reset,
+                dim03_reach_goal,
+                dim03_timer,
+                dim03_jump_sfx,
+            )
                 .chain()
                 .run_if(in_state(CurrentDimension::Dim03)),
         );
     }
 }
 
-/// Handles fuertes de la dimensiÃƒÆ’Ã‚Â³n: el contrato los suelta al salir.
+/// Handles fuertes de la dimensiÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n: el contrato los suelta al salir.
 #[derive(Resource, Default)]
 pub struct Dim03Assets {
     pub player_mesh: Option<Handle<Mesh>>,
@@ -153,7 +158,7 @@ fn spawn_dim03(
         ));
     }
 
-    // Meta encima de la ÃƒÆ’Ã‚Âºltima plataforma.
+    // Meta encima de la ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Âºltima plataforma.
     if let (Some(goal_mesh), Some(goal_material)) =
         (assets.goal_mesh.clone(), assets.goal_material.clone())
     {
@@ -199,7 +204,7 @@ fn dim03_fall_reset(
     }
 }
 
-/// Completa la dimensiÃƒÆ’Ã‚Â³n al alcanzar la meta.
+/// Completa la dimensiÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n al alcanzar la meta.
 fn dim03_reach_goal(
     player: Query<&Transform, With<PlatformPlayer>>,
     goal: Query<&Transform, With<Goal>>,
@@ -228,7 +233,21 @@ fn dim03_timer(time: Res<Time>, mut run: ResMut<Dim03Run>) {
     }
 }
 
-/// Punto de entrada para la app y para las pruebas de la dimensiÃƒÆ’Ã‚Â³n aislada.
+/// Sonido de salto: se dispara cuando el buffer de salto se acaba de llenar.
+fn dim03_jump_sfx(
+    jumps: Query<&JumpState, With<PlatformPlayer>>,
+    mut sfx: MessageWriter<scar_audio::SfxRequest>,
+) {
+    // `jump_pressed_for` pasa a `Some` justo al pulsar: es el flanco del salto.
+    let just_pressed = jumps
+        .iter()
+        .any(|jump| jump.jump_pressed_for.is_some_and(|elapsed| elapsed < 0.05));
+    if just_pressed {
+        sfx.write(scar_audio::SfxRequest::new(scar_audio::sfx::JUMP).with_gain(0.4));
+    }
+}
+
+/// Punto de entrada para la app y para las pruebas de la dimensiÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n aislada.
 pub fn register(app: &mut App) {
     scar_core::dimension::add_dimension::<Dim03Plugin>(app);
     Dim03Plugin.build(app);
@@ -250,6 +269,7 @@ mod tests {
             .insert_resource(Time::<Fixed>::from_hz(60.0))
             .init_resource::<Time>()
             .add_message::<DimensionCompleted>()
+            .add_message::<scar_audio::SfxRequest>()
             .add_plugins(AssetPlugin::default())
             .init_asset::<Mesh>()
             .init_asset::<StandardMaterial>()

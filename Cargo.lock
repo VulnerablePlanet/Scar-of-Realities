@@ -5278,6 +5278,7 @@ name = "scar_dim_03"
 version = "0.1.0"
 dependencies = [
  "bevy",
+ "scar_audio",
  "scar_core",
  "scar_kit_platforming",
 ]
@@ -5347,6 +5348,7 @@ name = "scar_dim_10"
 version = "0.1.0"
 dependencies = [
  "bevy",
+ "scar_audio",
  "scar_core",
  "scar_kit_platforming",
 ]

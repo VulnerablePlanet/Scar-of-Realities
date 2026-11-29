@@ -177,6 +177,7 @@ fn dim01_spawn_meteors(
 fn dim01_bullet_hits(
     mut commands: Commands,
     mut score: ResMut<CombatScore>,
+    mut sfx: MessageWriter<scar_audio::SfxRequest>,
     bullets: Query<(Entity, &Transform), With<Bullet>>,
     mut meteors: Query<(Entity, &Transform, &mut Health), (With<Meteor>, Without<Bullet>)>,
 ) {
@@ -192,8 +193,10 @@ fn dim01_bullet_hits(
             if health.damage(1) {
                 commands.entity(meteor_entity).despawn();
                 score.meteors_destroyed += 1;
+                sfx.write(scar_audio::SfxRequest::new(scar_audio::sfx::EXPLODE));
             } else {
                 score.hits += 1;
+                sfx.write(scar_audio::SfxRequest::new(scar_audio::sfx::HIT).with_gain(0.6));
             }
             commands.entity(bullet_entity).despawn();
             break;

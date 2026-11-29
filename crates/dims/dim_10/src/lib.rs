@@ -1,16 +1,16 @@
 //! Dimension 10: plataformas con tiempo (kit de plataformas, variante de reloj).
 //!
-//! Contrato de dimensión (ver `scar_core::dimension`):
+//! Contrato de dimensiÃƒÂ³n (ver `scar_core::dimension`):
 //! - sistemas filtrados por `in_state(CurrentDimension::Dim10)`,
 //! - assets en `OnEnter` dentro de `DimensionLifecycle::Load`,
 //! - entidades con `DespawnOnExit(InGameState::Dimension)`,
 //! - al completar se emite `DimensionCompleted` una sola vez.
 //!
-//! Mecánica propia frente a la dimensión 3: el tiempo manda. Hay un límite de
+//! MecÃƒÂ¡nica propia frente a la dimensiÃƒÂ³n 3: el tiempo manda. Hay un lÃƒÂ­mite de
 //! `TIME_LIMIT` segundos para llegar a la meta, plataformas que se desvanecen
-//! cíclicamente (si estás encima cuando desaparece, caes) y la meta se abre
+//! cÃƒÂ­clicamente (si estÃƒÂ¡s encima cuando desaparece, caes) y la meta se abre
 //! solo tras recoger los `TOTAL_ORBS` orbes, cada uno de ellos sobre una
-//! plataforma temporal. El Eco Shield amortigua una caída (te recoloca sin
+//! plataforma temporal. El Eco Shield amortigua una caÃƒÂ­da (te recoloca sin
 //! contar como fallo).
 
 use bevy::prelude::*;
@@ -29,11 +29,11 @@ pub const TOTAL_ORBS: usize = 3;
 pub const ORB_RADIUS: f32 = 1.3;
 /// Distancia a la meta para completar.
 pub const GOAL_RADIUS: f32 = 1.3;
-/// Posición de inicio.
+/// PosiciÃƒÂ³n de inicio.
 pub const START: Vec3 = Vec3::new(0.0, 2.0, -6.0);
 /// Periodo del ciclo de las plataformas temporales (segundos).
 pub const BLINK_PERIOD: f32 = 4.0;
-/// Fracción del periodo en la que la plataforma está sólida.
+/// FracciÃƒÂ³n del periodo en la que la plataforma estÃƒÂ¡ sÃƒÂ³lida.
 pub const BLINK_SOLID_FRACTION: f32 = 0.65;
 
 pub struct Dim10Plugin;
@@ -67,9 +67,10 @@ impl Dimension for Dim10Plugin {
     }
 }
 
+use scar_audio::{SfxRequest, sfx as sfx_paths};
 use scar_core::plugins::add_shared_plugin;
 
-/// Handles fuertes de la dimensión: el contrato los suelta al salir.
+/// Handles fuertes de la dimensiÃƒÂ³n: el contrato los suelta al salir.
 #[derive(Resource, Default)]
 pub struct Dim10Assets {
     pub player_mesh: Option<Handle<Mesh>>,
@@ -102,14 +103,14 @@ impl Dim10Run {
 #[derive(Component, Debug, Default)]
 pub struct TimeOrb;
 
-/// Plataforma que se desvanece cíclicamente.
+/// Plataforma que se desvanece cÃƒÂ­clicamente.
 #[derive(Component, Debug)]
 pub struct BlinkingPlatform {
     /// Desfase dentro del periodo para que no parpadeen todas a la vez.
     pub phase: f32,
-    /// Está sólida en este frame.
+    /// EstÃƒÂ¡ sÃƒÂ³lida en este frame.
     pub solid: bool,
-    /// Extensión que recupera su collider al hacerse sólida.
+    /// ExtensiÃƒÂ³n que recupera su collider al hacerse sÃƒÂ³lida.
     pub half_extents: Vec3,
 }
 
@@ -307,6 +308,7 @@ fn dim10_collect_orbs(
     player: Query<&Transform, With<PlatformPlayer>>,
     orbs: Query<(Entity, &Transform), With<TimeOrb>>,
     mut run: ResMut<Dim10Run>,
+    mut sfx: MessageWriter<SfxRequest>,
 ) {
     let Ok(player) = player.single() else {
         return;
@@ -315,12 +317,13 @@ fn dim10_collect_orbs(
         if player.translation.distance(transform.translation) <= ORB_RADIUS {
             commands.entity(entity).despawn();
             run.orbs += 1;
+            sfx.write(SfxRequest::new(sfx_paths::PICKUP));
         }
     }
 }
 
-/// Las plataformas temporales alternan sólida/hueca: cuando son huecas se les
-/// quita el componente `Platform`, así que dejan de colisionar de verdad.
+/// Las plataformas temporales alternan sÃƒÂ³lida/hueca: cuando son huecas se les
+/// quita el componente `Platform`, asÃƒÂ­ que dejan de colisionar de verdad.
 fn dim10_blink(
     mut commands: Commands,
     time: Res<Time>,
@@ -344,7 +347,7 @@ fn dim10_blink(
     }
 }
 
-/// Completa la dimensión al llegar a la meta con todos los orbes.
+/// Completa la dimensiÃƒÂ³n al llegar a la meta con todos los orbes.
 fn dim10_reach_goal(
     player: Query<&Transform, With<PlatformPlayer>>,
     goal: Query<&Transform, With<Goal>>,
@@ -366,7 +369,7 @@ fn dim10_reach_goal(
     });
 }
 
-/// Aplica el Eco Shield: una caída no te devuelve al inicio.
+/// Aplica el Eco Shield: una caÃƒÂ­da no te devuelve al inicio.
 fn dim10_shield(
     modifiers: Res<PlayerModifiers>,
     mut run: ResMut<Dim10Run>,
@@ -383,7 +386,7 @@ fn dim10_shield(
     }
 }
 
-/// Punto de entrada para la app y para las pruebas de la dimensión aislada.
+/// Punto de entrada para la app y para las pruebas de la dimensiÃƒÂ³n aislada.
 pub fn register(app: &mut App) {
     scar_core::dimension::add_dimension::<Dim10Plugin>(app);
     Dim10Plugin.build(app);
@@ -409,6 +412,7 @@ mod tests {
             .init_resource::<PlayerActions>()
             .init_resource::<PlayerModifiers>()
             .add_message::<DimensionCompleted>()
+            .add_message::<scar_audio::SfxRequest>()
             .add_plugins(AssetPlugin::default())
             .init_asset::<Mesh>()
             .init_asset::<StandardMaterial>()
