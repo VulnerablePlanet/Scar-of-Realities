@@ -1,0 +1,6 @@
+2026-11-29T02:47:21.360950Z  INFO bevy_diagnostic::system_information_diagnostics_plugin::internal: SystemInfo { os: "Windows 11 Pro", kernel: "26300", cpu: "Intel(R) Core(TM) i5-14400", core_count: "10", memory: "31.8 GiB" }
+2026-11-29T02:47:21.453505Z  INFO bevy_render::renderer: AdapterInfo { name: "Intel(R) UHD Graphics 730", vendor: 32902, device: 42882, device_type: IntegratedGpu, device_pci_bus_id: "", driver: "Intel Corporation", driver_info: "101.7088", backend: Vulkan, subgroup_min_size: 8, subgroup_max_size: 32, transient_saves_memory: Some(false), limit_bucket: None }
+
+thread 'main' (26908) panicked at crates\dims\dim_07\src\lib.rs:62:13:
+Error adding plugin scar_kit_puzzle::PuzzleKitPlugin: : plugin was already added in application
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
