@@ -118,3 +118,13 @@ solo existe con un dispositivo de audio real.
 |---|---|---|
 | Dimensión 5: jugador, 2 guardias con conos, 3 coberturas, meta | hecho (prototipo) | `crates/dims/dim_05` (4 tests) |
 | Fallo al ser descubierto / éxito al llegar a la meta | hecho | tests `being_detected_fails_the_dimension`, `reaching_goal_completes` |
+
+## Octavo slice: dimensión 7 (puzle de rejilla deslizante)
+
+| Entregable | Estado | Evidencia |
+|---|---|---|
+| Dimensión 7: puzle Sokoban 3D sobre `crates/kits/puzzle` (`Grid`) | hecho (prototipo) | `crates/dims/dim_07`, `assets/dims/dim_07/level_01.ron` |
+| Captura por flanco de `PlayerActions`, avance discreto y detección de bloqueo | hecho | `BeforeFixedMainLoop` -> `FixedUpdate`, `Grid::is_solvable` |
+| Cobertura de tests headless (entrada, victoria única y limpieza al salir) | hecho | tests headless con `MinimalPlugins` + `StatesPlugin` en `crates/dims/dim_07` |
+
+Nota técnica: el nivel se carga desde `assets/dims/dim_07/level_01.ron` con respaldo ASCII integrado mediante `Grid::from_ascii` por si el recurso externo no está disponible. Para evitar múltiples desplazamientos por una sola pulsación o pérdidas de entrada entre pasos fijos, la captura por flanco de `PlayerActions` se registra en `BeforeFixedMainLoop` y se consume un único paso por cada `FixedUpdate` (incluyendo el reinicio del nivel con `Boost`). Tras cada empuje válido, `Grid::is_solvable` comprueba si la rejilla ha quedado en un estado irresoluble (deadlock) para emitir el aviso correspondiente, mientras que la finalización (`DimensionCompleted` emitido una sola vez) exige `Grid::is_solved`. Los tests headless con `MinimalPlugins` + `StatesPlugin` verifican la creación del jugador y las entidades del nivel al entrar en `CurrentDimension::Dim07`, la emisión única de `DimensionCompleted` al completar el puzle y la liberación de `Dim07Assets` junto al despawn de entidades al salir.

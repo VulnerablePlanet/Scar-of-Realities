@@ -5315,7 +5315,12 @@ name = "scar_dim_07"
 version = "0.1.0"
 dependencies = [
  "bevy",
+ "ron",
  "scar_core",
+ "scar_kit_puzzle",
+ "serde",
+ "thiserror 2.0.21",
+ "tracing",
 ]
 
 [[package]]
