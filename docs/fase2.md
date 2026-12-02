@@ -128,3 +128,9 @@ solo existe con un dispositivo de audio real.
 | Cobertura de tests headless (entrada, victoria única y limpieza al salir) | hecho | tests headless con `MinimalPlugins` + `StatesPlugin` en `crates/dims/dim_07` |
 
 Nota técnica: el nivel se carga desde `assets/dims/dim_07/level_01.ron` con respaldo ASCII integrado mediante `Grid::from_ascii` por si el recurso externo no está disponible. Para evitar múltiples desplazamientos por una sola pulsación o pérdidas de entrada entre pasos fijos, la captura por flanco de `PlayerActions` se registra en `BeforeFixedMainLoop` y se consume un único paso por cada `FixedUpdate` (incluyendo el reinicio del nivel con `Boost`). Tras cada empuje válido, `Grid::is_solvable` comprueba si la rejilla ha quedado en un estado irresoluble (deadlock) para emitir el aviso correspondiente, mientras que la finalización (`DimensionCompleted` emitido una sola vez) exige `Grid::is_solved`. Los tests headless con `MinimalPlugins` + `StatesPlugin` verifican la creación del jugador y las entidades del nivel al entrar en `CurrentDimension::Dim07`, la emisión única de `DimensionCompleted` al completar el puzle y la liberación de `Dim07Assets` junto al despawn de entidades al salir.
+
+### Ampliación de la dimensión 7: catálogo de niveles y selector cíclico
+
+- **Catálogo de niveles**: se amplía con cuatro archivos en `assets/dims/dim_07/level_01.ron` a `level_04.ron` (`Santuario de Prismas`, `Sendero del Lienzo`, `Pasillos de Tinta`, `Cámara de Tres Trazos`), ofreciendo una dificultad progresiva de 1 a 3 cajas con solubilidad verificada mediante `Grid::is_solvable`.
+- **Selector cíclico y respaldo**: la acción `PlayerAction::TurnRight` (`E` por defecto) permite cambiar de nivel de forma cíclica reconstruyendo y reiniciando el tablero, mientras que ante archivos RON ausentes o corruptos se aplica el respaldo embebido sin provocar `panic`.
+

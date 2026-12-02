@@ -14,8 +14,16 @@ pub const DEFAULT_LEVEL_NAME: &str = "Santuario de Prismas";
 /// Mapa ASCII del nivel por defecto de la Dimensión 07.
 pub const DEFAULT_LEVEL_ASCII: &str = "#######\n#..G..#\n#.C.C.#\n#..S..#\n#..G..#\n#######\n";
 
-/// Ruta relativa estándar del primer nivel en el directorio de recursos.
-const DEFAULT_LEVEL_REL_PATH: &str = "assets/dims/dim_07/level_01.ron";
+/// Catálogo ordenado de archivos RON de niveles de la Dimensión 07.
+pub const LEVEL_FILES: [&str; 4] = [
+    "level_01.ron",
+    "level_02.ron",
+    "level_03.ron",
+    "level_04.ron",
+];
+
+/// Cantidad total de niveles disponibles en el catálogo de la Dimensión 07.
+pub const LEVEL_COUNT: usize = LEVEL_FILES.len();
 
 /// Representación RON de un nivel de la Dimensión 07.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -53,14 +61,18 @@ pub fn load_level_from_path(path: &Path) -> Result<(Dim07LevelRon, Grid), LevelL
     parse_level_ron(&contents)
 }
 
-/// Carga el nivel por defecto desde disco o recurre al respaldo embebido.
+/// Construye las rutas candidatas en disco para un archivo de nivel `file_name`.
 ///
-/// Intenta primero la ruta relativa `assets/dims/dim_07/level_01.ron` y, en
+/// Incluye primero la ruta relativa `assets/dims/dim_07/<file_name>` y, en
 /// compilaciones con aserciones de depuración, la ruta equivalente relativa a
-/// `CARGO_MANIFEST_DIR`. Si un archivo existente falla al leerse o validarse,
-/// registra una advertencia con `tracing::warn!` y devuelve el nivel embebido.
-pub fn load_default_level() -> Result<(Dim07LevelRon, Grid), GridError> {
-    let mut candidates = vec![PathBuf::from(DEFAULT_LEVEL_REL_PATH)];
+/// `CARGO_MANIFEST_DIR`.
+pub fn candidate_paths_for_level(file_name: &str) -> Vec<PathBuf> {
+    let mut candidates = vec![
+        Path::new("assets")
+            .join("dims")
+            .join("dim_07")
+            .join(file_name),
+    ];
 
     if cfg!(debug_assertions)
         && let Some(manifest_dir) = option_env!("CARGO_MANIFEST_DIR")
@@ -73,21 +85,33 @@ pub fn load_default_level() -> Result<(Dim07LevelRon, Grid), GridError> {
                 .join("assets")
                 .join("dims")
                 .join("dim_07")
-                .join("level_01.ron"),
+                .join(file_name),
         );
     }
 
+    candidates
+}
+
+/// Intenta cargar un nivel desde `candidates` y recurre al respaldo embebido.
+///
+/// Recorre `candidates` en orden; si una ruta existe, intenta leerla y validarla
+/// con [`load_level_from_path`]. Ante fallos emite `tracing::warn!` con ruta y
+/// error, y si ninguno carga devuelve el nivel embebido [`DEFAULT_LEVEL_NAME`] y
+/// [`DEFAULT_LEVEL_ASCII`].
+pub fn load_level_with_fallback(
+    candidates: &[PathBuf],
+) -> Result<(Dim07LevelRon, Grid), GridError> {
     for path in candidates {
         if !path.exists() {
             continue;
         }
-        match load_level_from_path(&path) {
+        match load_level_from_path(path) {
             Ok(loaded) => return Ok(loaded),
             Err(err) => {
                 tracing::warn!(
                     ruta = %path.display(),
                     error = %err,
-                    "Fallo al cargar el nivel RON de Dimensión 07; se usará el nivel por defecto embebido"
+                    "Fallo al cargar el nivel RON de Dimensión 07; se intentará el siguiente candidato o el respaldo embebido"
                 );
             }
         }
@@ -99,6 +123,20 @@ pub fn load_default_level() -> Result<(Dim07LevelRon, Grid), GridError> {
     };
     let grid = Grid::from_ascii(DEFAULT_LEVEL_ASCII)?;
     Ok((fallback_level, grid))
+}
+
+/// Carga el nivel correspondiente a `index` (normalizado módulo [`LEVEL_COUNT`]).
+pub fn load_level_by_index(index: usize) -> Result<(Dim07LevelRon, Grid), GridError> {
+    let file_name = LEVEL_FILES[index % LEVEL_COUNT];
+    let candidates = candidate_paths_for_level(file_name);
+    load_level_with_fallback(&candidates)
+}
+
+/// Carga el nivel por defecto desde disco o recurre al respaldo embebido.
+///
+/// Delega en [`load_level_by_index(0)`].
+pub fn load_default_level() -> Result<(Dim07LevelRon, Grid), GridError> {
+    load_level_by_index(0)
 }
 
 #[cfg(test)]
@@ -191,5 +229,102 @@ mod tests {
         assert_eq!(grid.crate_count(), 2);
         assert_eq!(grid.goal_count(), 2);
         assert!(grid.is_solvable(50_000));
+    }
+
+    #[test]
+    fn all_shipped_ron_levels_parse_and_are_solvable() {
+        let manifest_dir = env!("CARGO_MANIFEST_DIR");
+        let expected_counts = [(2usize, 2usize), (1, 1), (2, 2), (3, 3)];
+
+        for (file_name, (expected_crates, expected_goals)) in
+            LEVEL_FILES.iter().zip(expected_counts)
+        {
+            let asset_path = Path::new(manifest_dir)
+                .join("..")
+                .join("..")
+                .join("..")
+                .join("assets")
+                .join("dims")
+                .join("dim_07")
+                .join(file_name);
+
+            let (level, grid) = load_level_from_path(&asset_path)
+                .unwrap_or_else(|err| panic!("no se pudo cargar {file_name}: {err}"));
+
+            assert!(
+                !level.name.trim().is_empty(),
+                "{file_name} debe tener un nombre no vacío"
+            );
+            assert_eq!(
+                grid.crate_count(),
+                expected_crates,
+                "{file_name} debe tener {expected_crates} cajas"
+            );
+            assert_eq!(
+                grid.goal_count(),
+                expected_goals,
+                "{file_name} debe tener {expected_goals} metas"
+            );
+            assert!(!grid.is_solved(), "{file_name} no debe iniciar resuelto");
+            assert!(
+                grid.is_solvable(crate::SOLVABILITY_MAX_STATES),
+                "{file_name} debe ser resoluble"
+            );
+
+            if *file_name == "level_04.ron" {
+                let mut good_order = grid.clone();
+                assert_eq!(good_order.player, (4, 5));
+                assert!(good_order.try_move(-1, 0));
+                assert_eq!(good_order.player, (3, 5));
+                assert!(good_order.try_move(0, -1));
+                assert_eq!(good_order.player, (3, 4));
+                assert!(good_order.try_move(1, 0));
+                assert_eq!(good_order.player, (4, 4));
+                assert!(good_order.is_crate(5, 4));
+                assert!(
+                    good_order.is_solvable(crate::SOLVABILITY_MAX_STATES),
+                    "empujar la caja (4,4)->(5,4) en level_04 debe mantener el nivel resoluble"
+                );
+
+                let mut bad_order = grid;
+                assert_eq!(bad_order.player, (4, 5));
+                assert!(bad_order.try_move(1, 0));
+                assert_eq!(bad_order.player, (5, 5));
+                assert!(bad_order.try_move(0, -1));
+                assert_eq!(bad_order.player, (5, 4));
+                assert!(bad_order.try_move(-1, 0));
+                assert_eq!(bad_order.player, (4, 4));
+                assert!(bad_order.is_crate(3, 4));
+                assert!(
+                    !bad_order.is_solvable(crate::SOLVABILITY_MAX_STATES),
+                    "empujar la caja (4,4)->(3,4) en level_04 debe provocar un bloqueo irresoluble"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn corrupt_ron_file_falls_back_to_embedded_default_without_panicking() {
+        let temp_dir = std::env::temp_dir();
+        let pid = std::process::id();
+        let corrupt_path = temp_dir.join(format!("dim07_corrupt_{pid}.ron"));
+        let invalid_map_path = temp_dir.join(format!("dim07_invalid_map_{pid}.ron"));
+
+        std::fs::write(&corrupt_path, "(name: \"Roto\", map: ###")
+            .expect("debe escribir archivo RON corrupto temporal");
+        std::fs::write(
+            &invalid_map_path,
+            "(\n    name: \"Sin jugador\",\n    map: \"#####\\n#.G.#\\n#####\\n\",\n)\n",
+        )
+        .expect("debe escribir archivo RON con mapa inválido temporal");
+
+        let result = load_level_with_fallback(&[corrupt_path.clone(), invalid_map_path.clone()]);
+
+        let _ = std::fs::remove_file(&corrupt_path);
+        let _ = std::fs::remove_file(&invalid_map_path);
+
+        let (fallback, grid) = result.expect("el respaldo embebido no debe fallar");
+        assert_eq!(fallback.name, DEFAULT_LEVEL_NAME);
+        assert!(grid.is_solvable(crate::SOLVABILITY_MAX_STATES));
     }
 }

@@ -1,16 +1,17 @@
-//! DimensiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n 07: puzle deslizante discreto (kit de puzle).
+//! Dimensión 07: puzle deslizante discreto (kit de puzle).
 //!
-//! Contrato de dimensiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n (ver `scar_core::dimension`):
+//! Contrato de dimensión (ver `scar_core::dimension`):
 //! - sistemas filtrados por `in_state(CurrentDimension::Dim07)`,
 //! - assets en `OnEnter` dentro de `DimensionLifecycle::Load`,
 //! - entidades con `DespawnOnExit(InGameState::Dimension)`,
 //! - al completar se emite `DimensionCompleted` una sola vez.
 //!
-//! MecÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡nica: el jugador se desplaza por una rejilla discreta empujando cajas
+//! Mecánica: el jugador se desplaza por una rejilla discreta empujando cajas
 //! hacia las metas. Las entradas se leen por flanco ascendente sobre
-//! [`PlayerActions`] y se encolan para consumir como mÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡ximo una orden por tick
-//! fijo. Si un empuje deja el puzle sin soluciÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n acotada, se avisa una vez con
-//! [`Dim07DeadlockDetected`], y la acciÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n `Boost` reinicia el tablero.
+//! [`PlayerActions`] y se encolan para consumir como máximo una orden por tick
+//! fijo. Si un empuje deja el puzle sin solución acotada, se avisa una vez con
+//! [`Dim07DeadlockDetected`], la acción `Boost` reinicia el tablero y
+//! `TurnRight` avanza cíclicamente al siguiente nivel del catálogo.
 
 pub mod level;
 
@@ -23,10 +24,10 @@ use scar_core::states::{CurrentDimension, InGameState};
 use scar_kit_puzzle::{Grid, PuzzleKitPlugin};
 use std::collections::VecDeque;
 
-/// TamaÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â±o en unidades de mundo de cada casilla de la rejilla.
+/// Tamaño en unidades de mundo de cada casilla de la rejilla.
 pub const TILE_SIZE: f32 = 2.0;
 
-/// LÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Âmite de estados explorados para detectar bloqueos irreversibles.
+/// Límite de estados explorados para detectar bloqueos irreversibles.
 pub const SOLVABILITY_MAX_STATES: usize = 10_000;
 
 const CRATE_HEIGHT_Y: f32 = TILE_SIZE * 0.39;
@@ -34,15 +35,20 @@ const PLAYER_HEIGHT_Y: f32 = 0.9;
 const GOAL_HEIGHT_Y: f32 = 0.05;
 const WALL_HEIGHT_Y: f32 = TILE_SIZE * 0.5;
 
-const DISCRETE_ACTIONS: [(PlayerAction, u8, Dim07Command); 5] = [
+// Se elige `PlayerAction::TurnRight` (tecla `E` por defecto) para avanzar
+// cíclicamente de nivel porque no se usa para desplazar al jugador en la rejilla
+// y evita colisiones con `Boost` (reinicio, `ShiftLeft`), `Interact` (`Enter`),
+// `Pause` (`Escape` / `P`) y `Shoot` (`Space`).
+const DISCRETE_ACTIONS: [(PlayerAction, u8, Dim07Command); 6] = [
     (PlayerAction::MoveForward, 1 << 0, Dim07Command::Move(0, -1)),
     (PlayerAction::MoveBack, 1 << 1, Dim07Command::Move(0, 1)),
     (PlayerAction::MoveLeft, 1 << 2, Dim07Command::Move(-1, 0)),
     (PlayerAction::MoveRight, 1 << 3, Dim07Command::Move(1, 0)),
     (PlayerAction::Boost, 1 << 4, Dim07Command::Reset),
+    (PlayerAction::TurnRight, 1 << 5, Dim07Command::NextLevel),
 ];
 
-/// Convierte coordenadas de rejilla `(x, y)` a posiciÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n 3D centrada en `(0.0, height_y, 0.0)`.
+/// Convierte coordenadas de rejilla `(x, y)` a posición 3D centrada en `(0.0, height_y, 0.0)`.
 pub fn grid_to_world(grid: &Grid, x: usize, y: usize, height_y: f32) -> Vec3 {
     let half_w = grid.width.saturating_sub(1) as f32 * 0.5;
     let half_h = grid.height.saturating_sub(1) as f32 * 0.5;
@@ -51,7 +57,7 @@ pub fn grid_to_world(grid: &Grid, x: usize, y: usize, height_y: f32) -> Vec3 {
     Vec3::new(world_x, height_y, world_z)
 }
 
-/// Plugin principal de la dimensiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n 07.
+/// Plugin principal de la dimensión 07.
 pub struct Dim07Plugin;
 
 impl Dimension for Dim07Plugin {
@@ -113,7 +119,11 @@ pub struct Dim07DeadlockDetected {
     pub player: (usize, usize),
 }
 
-/// Handles fuertes de la dimensiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n: el contrato los suelta al salir.
+/// Marcador interno para las entidades del tablero regenerables al cambiar de nivel.
+#[derive(Component, Debug, Default)]
+struct Dim07BoardEntity;
+
+/// Handles fuertes de la dimensión: el contrato los suelta al salir.
 #[derive(Resource, Default)]
 pub struct Dim07Assets {
     pub floor_mesh: Option<Handle<Mesh>>,
@@ -129,9 +139,10 @@ pub struct Dim07Assets {
     pub player_material: Option<Handle<StandardMaterial>>,
 }
 
-/// Estado lÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³gico de la partida actual en la dimensiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n 07.
+/// Estado lógico de la partida actual en la dimensión 07.
 #[derive(Resource, Debug, Default)]
 pub struct Dim07Run {
+    pub level_index: usize,
     pub level_name: String,
     pub initial_grid: Grid,
     pub grid: Grid,
@@ -139,6 +150,7 @@ pub struct Dim07Run {
     pub resets: u32,
     pub completed: bool,
     pub deadlock_warned: bool,
+    completion_emitted: bool,
 }
 
 /// Orden discreta encolada para el siguiente tick fijo.
@@ -146,9 +158,10 @@ pub struct Dim07Run {
 pub enum Dim07Command {
     Move(isize, isize),
     Reset,
+    NextLevel,
 }
 
-/// Cola de ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³rdenes discretas con detecciÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n de flanco ascendente por acciÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n.
+/// Cola de órdenes discretas con detección de flanco ascendente por acción.
 #[derive(Resource, Debug, Default)]
 pub struct Dim07InputQueue {
     pending: VecDeque<Dim07Command>,
@@ -156,7 +169,7 @@ pub struct Dim07InputQueue {
 }
 
 impl Dim07InputQueue {
-    /// Inicializa la mÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡scara previa con las acciones ya pulsadas al entrar,
+    /// Inicializa la máscara previa con las acciones ya pulsadas al entrar,
     /// evitando pasos fantasma en el primer frame.
     pub fn from_actions(actions: &PlayerActions) -> Self {
         let mut prev_pressed = 0u8;
@@ -171,10 +184,113 @@ impl Dim07InputQueue {
         }
     }
 
-    /// Cantidad de ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³rdenes pendientes en cola.
+    /// Cantidad de órdenes pendientes en cola.
     pub fn pending_len(&self) -> usize {
         self.pending.len()
     }
+}
+
+fn spawn_board_entities(
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    assets: &mut Dim07Assets,
+    grid: &Grid,
+) {
+    let (
+        Some(wall_mesh),
+        Some(crate_mesh),
+        Some(goal_mesh),
+        Some(player_mesh),
+        Some(floor_material),
+        Some(wall_material),
+        Some(crate_material),
+        Some(crate_on_goal_material),
+        Some(goal_material),
+        Some(player_material),
+    ) = (
+        assets.wall_mesh.clone(),
+        assets.crate_mesh.clone(),
+        assets.goal_mesh.clone(),
+        assets.player_mesh.clone(),
+        assets.floor_material.clone(),
+        assets.wall_material.clone(),
+        assets.crate_material.clone(),
+        assets.crate_on_goal_material.clone(),
+        assets.goal_material.clone(),
+        assets.player_material.clone(),
+    )
+    else {
+        tracing::warn!("faltan assets fijos de Dim07 para regenerar el tablero");
+        return;
+    };
+
+    let floor_width = grid.width.max(1) as f32 * TILE_SIZE;
+    let floor_depth = grid.height.max(1) as f32 * TILE_SIZE;
+    let floor_mesh = meshes.add(Plane3d::default().mesh().size(floor_width, floor_depth));
+    assets.floor_mesh = Some(floor_mesh.clone());
+
+    commands.spawn((
+        Name::new("dim_07_floor"),
+        Dim07BoardEntity,
+        Mesh3d(floor_mesh),
+        MeshMaterial3d(floor_material),
+        Transform::default(),
+        DespawnOnExit(InGameState::Dimension),
+    ));
+
+    for y in 0..grid.height {
+        for x in 0..grid.width {
+            if grid.is_wall(x, y) {
+                commands.spawn((
+                    Name::new(format!("dim_07_wall_{x}_{y}")),
+                    Dim07BoardEntity,
+                    Dim07Wall { cell: (x, y) },
+                    Mesh3d(wall_mesh.clone()),
+                    MeshMaterial3d(wall_material.clone()),
+                    Transform::from_translation(grid_to_world(grid, x, y, WALL_HEIGHT_Y)),
+                    DespawnOnExit(InGameState::Dimension),
+                ));
+            }
+            if grid.is_goal(x, y) {
+                commands.spawn((
+                    Name::new(format!("dim_07_goal_{x}_{y}")),
+                    Dim07BoardEntity,
+                    Dim07Goal { cell: (x, y) },
+                    Mesh3d(goal_mesh.clone()),
+                    MeshMaterial3d(goal_material.clone()),
+                    Transform::from_translation(grid_to_world(grid, x, y, GOAL_HEIGHT_Y)),
+                    DespawnOnExit(InGameState::Dimension),
+                ));
+            }
+            if grid.is_crate(x, y) {
+                let material = if grid.is_goal(x, y) {
+                    crate_on_goal_material.clone()
+                } else {
+                    crate_material.clone()
+                };
+                commands.spawn((
+                    Name::new(format!("dim_07_crate_{x}_{y}")),
+                    Dim07BoardEntity,
+                    Dim07Crate { cell: (x, y) },
+                    Mesh3d(crate_mesh.clone()),
+                    MeshMaterial3d(material),
+                    Transform::from_translation(grid_to_world(grid, x, y, CRATE_HEIGHT_Y)),
+                    DespawnOnExit(InGameState::Dimension),
+                ));
+            }
+        }
+    }
+
+    let (px, py) = grid.player;
+    commands.spawn((
+        Name::new("dim_07_player"),
+        Dim07BoardEntity,
+        Dim07Player,
+        Mesh3d(player_mesh),
+        MeshMaterial3d(player_material),
+        Transform::from_translation(grid_to_world(grid, px, py, PLAYER_HEIGHT_Y)),
+        DespawnOnExit(InGameState::Dimension),
+    ));
 }
 
 fn spawn_dim07(
@@ -213,29 +329,6 @@ fn spawn_dim07(
         DespawnOnExit(InGameState::Dimension),
     ));
 
-    let (loaded_level, grid) = match level::load_default_level() {
-        Ok(loaded) => loaded,
-        Err(err) => {
-            tracing::error!("no se pudo cargar el nivel por defecto de Dim07: {err}");
-            *run = Dim07Run::default();
-            return;
-        }
-    };
-
-    *run = Dim07Run {
-        level_name: loaded_level.name,
-        initial_grid: grid.clone(),
-        grid: grid.clone(),
-        moves: 0,
-        resets: 0,
-        completed: false,
-        deadlock_warned: false,
-    };
-
-    let floor_width = grid.width.max(1) as f32 * TILE_SIZE;
-    let floor_depth = grid.height.max(1) as f32 * TILE_SIZE;
-
-    let floor_mesh = meshes.add(Plane3d::default().mesh().size(floor_width, floor_depth));
     let wall_mesh = meshes.add(Cuboid::new(TILE_SIZE, TILE_SIZE, TILE_SIZE));
     let crate_mesh = meshes.add(Cuboid::new(
         TILE_SIZE * 0.78,
@@ -272,87 +365,56 @@ fn spawn_dim07(
         ..default()
     });
 
-    assets.floor_mesh = Some(floor_mesh.clone());
-    assets.wall_mesh = Some(wall_mesh.clone());
-    assets.crate_mesh = Some(crate_mesh.clone());
-    assets.goal_mesh = Some(goal_mesh.clone());
-    assets.player_mesh = Some(player_mesh.clone());
-    assets.floor_material = Some(floor_material.clone());
-    assets.wall_material = Some(wall_material.clone());
-    assets.crate_material = Some(crate_material.clone());
-    assets.crate_on_goal_material = Some(crate_on_goal_material.clone());
-    assets.goal_material = Some(goal_material.clone());
-    assets.player_material = Some(player_material.clone());
+    assets.wall_mesh = Some(wall_mesh);
+    assets.crate_mesh = Some(crate_mesh);
+    assets.goal_mesh = Some(goal_mesh);
+    assets.player_mesh = Some(player_mesh);
+    assets.floor_material = Some(floor_material);
+    assets.wall_material = Some(wall_material);
+    assets.crate_material = Some(crate_material);
+    assets.crate_on_goal_material = Some(crate_on_goal_material);
+    assets.goal_material = Some(goal_material);
+    assets.player_material = Some(player_material);
 
-    commands.spawn((
-        Name::new("dim_07_floor"),
-        Mesh3d(floor_mesh),
-        MeshMaterial3d(floor_material),
-        Transform::default(),
-        DespawnOnExit(InGameState::Dimension),
-    ));
-
-    for y in 0..grid.height {
-        for x in 0..grid.width {
-            if grid.is_wall(x, y) {
-                commands.spawn((
-                    Name::new(format!("dim_07_wall_{x}_{y}")),
-                    Dim07Wall { cell: (x, y) },
-                    Mesh3d(wall_mesh.clone()),
-                    MeshMaterial3d(wall_material.clone()),
-                    Transform::from_translation(grid_to_world(&grid, x, y, WALL_HEIGHT_Y)),
-                    DespawnOnExit(InGameState::Dimension),
-                ));
-            }
-            if grid.is_goal(x, y) {
-                commands.spawn((
-                    Name::new(format!("dim_07_goal_{x}_{y}")),
-                    Dim07Goal { cell: (x, y) },
-                    Mesh3d(goal_mesh.clone()),
-                    MeshMaterial3d(goal_material.clone()),
-                    Transform::from_translation(grid_to_world(&grid, x, y, GOAL_HEIGHT_Y)),
-                    DespawnOnExit(InGameState::Dimension),
-                ));
-            }
-            if grid.is_crate(x, y) {
-                let material = if grid.is_goal(x, y) {
-                    crate_on_goal_material.clone()
-                } else {
-                    crate_material.clone()
-                };
-                commands.spawn((
-                    Name::new(format!("dim_07_crate_{x}_{y}")),
-                    Dim07Crate { cell: (x, y) },
-                    Mesh3d(crate_mesh.clone()),
-                    MeshMaterial3d(material),
-                    Transform::from_translation(grid_to_world(&grid, x, y, CRATE_HEIGHT_Y)),
-                    DespawnOnExit(InGameState::Dimension),
-                ));
-            }
+    let (loaded_level, grid) = match level::load_level_by_index(0) {
+        Ok(loaded) => loaded,
+        Err(err) => {
+            tracing::error!("no se pudo cargar el nivel inicial de Dim07: {err}");
+            *run = Dim07Run::default();
+            return;
         }
-    }
+    };
 
-    let (px, py) = grid.player;
-    commands.spawn((
-        Name::new("dim_07_player"),
-        Dim07Player,
-        Mesh3d(player_mesh),
-        MeshMaterial3d(player_material),
-        Transform::from_translation(grid_to_world(&grid, px, py, PLAYER_HEIGHT_Y)),
-        DespawnOnExit(InGameState::Dimension),
-    ));
+    *run = Dim07Run {
+        level_index: 0,
+        level_name: loaded_level.name,
+        initial_grid: grid.clone(),
+        grid: grid.clone(),
+        moves: 0,
+        resets: 0,
+        completed: false,
+        deadlock_warned: false,
+        completion_emitted: false,
+    };
+
+    spawn_board_entities(&mut commands, &mut meshes, &mut assets, &grid);
 }
 
 /// Captura flancos ascendentes de [`PlayerActions`] antes del bucle fijo.
-fn dim07_latch_input(actions: Option<Res<PlayerActions>>, mut queue: ResMut<Dim07InputQueue>) {
+fn dim07_latch_input(
+    actions: Option<Res<PlayerActions>>,
+    time: Option<Res<Time<Virtual>>>,
+    mut queue: ResMut<Dim07InputQueue>,
+) {
     let Some(actions) = actions else {
         return;
     };
+    let paused = time.as_deref().is_some_and(Time::<Virtual>::is_paused);
     let mut current_pressed = 0u8;
     for &(action, bit, command) in &DISCRETE_ACTIONS {
         if actions.pressed(action) {
             current_pressed |= bit;
-            if queue.prev_pressed & bit == 0 {
+            if !paused && queue.prev_pressed & bit == 0 {
                 queue.pending.push_back(command);
             }
         }
@@ -360,92 +422,153 @@ fn dim07_latch_input(actions: Option<Res<PlayerActions>>, mut queue: ResMut<Dim0
     queue.prev_pressed = current_pressed;
 }
 
-/// Consume como mÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡ximo una orden discreta por tick fijo y sincroniza la escena.
-fn dim07_step_grid(
-    mut queue: ResMut<Dim07InputQueue>,
-    mut run: ResMut<Dim07Run>,
-    assets: Option<Res<Dim07Assets>>,
-    mut player_query: Query<&mut Transform, (With<Dim07Player>, Without<Dim07Crate>)>,
-    mut crate_query: Query<
+#[derive(bevy::ecs::system::SystemParam)]
+struct Dim07StepParams<'w, 's> {
+    commands: Commands<'w, 's>,
+    queue: ResMut<'w, Dim07InputQueue>,
+    run: ResMut<'w, Dim07Run>,
+    meshes: Option<ResMut<'w, Assets<Mesh>>>,
+    assets: Option<ResMut<'w, Dim07Assets>>,
+    board_entities: Query<'w, 's, Entity, With<Dim07BoardEntity>>,
+    player_query: Query<'w, 's, &'static mut Transform, (With<Dim07Player>, Without<Dim07Crate>)>,
+    crate_query: Query<
+        'w,
+        's,
         (
-            &mut Dim07Crate,
-            &mut Transform,
-            &mut MeshMaterial3d<StandardMaterial>,
+            &'static mut Dim07Crate,
+            &'static mut Transform,
+            &'static mut MeshMaterial3d<StandardMaterial>,
         ),
         Without<Dim07Player>,
     >,
-    mut completed_writer: MessageWriter<DimensionCompleted>,
-    mut deadlock_writer: MessageWriter<Dim07DeadlockDetected>,
-) {
-    if run.completed {
-        queue.pending.clear();
-        return;
-    }
+    completed_writer: MessageWriter<'w, DimensionCompleted>,
+    deadlock_writer: MessageWriter<'w, Dim07DeadlockDetected>,
+}
 
-    let Some(command) = queue.pending.pop_front() else {
+/// Consume como máximo una orden discreta por tick fijo y sincroniza la escena.
+fn dim07_step_grid(mut params: Dim07StepParams) {
+    let Some(command) = params.queue.pending.pop_front() else {
         return;
     };
 
     match command {
-        Dim07Command::Reset => {
-            run.grid = run.initial_grid.clone();
-            run.moves = 0;
-            run.resets = run.resets.saturating_add(1);
-            run.deadlock_warned = false;
+        Dim07Command::NextLevel => {
+            let next_index = (params.run.level_index + 1) % level::LEVEL_COUNT;
+            let (loaded_level, grid) = match level::load_level_by_index(next_index) {
+                Ok(loaded) => loaded,
+                Err(err) => {
+                    tracing::error!(
+                        level_index = next_index,
+                        error = %err,
+                        "no se pudo cargar el siguiente nivel de Dim07"
+                    );
+                    return;
+                }
+            };
 
-            let (px, py) = run.grid.player;
-            if let Ok(mut player_tf) = player_query.single_mut() {
-                player_tf.translation = grid_to_world(&run.grid, px, py, PLAYER_HEIGHT_Y);
+            for entity in &params.board_entities {
+                params.commands.entity(entity).despawn();
             }
 
-            let mut crate_cells = Vec::with_capacity(run.grid.crate_count());
-            for y in 0..run.grid.height {
-                for x in 0..run.grid.width {
-                    if run.grid.is_crate(x, y) {
+            params
+                .queue
+                .pending
+                .retain(|cmd| matches!(cmd, Dim07Command::NextLevel));
+
+            params.run.level_index = next_index;
+            params.run.level_name = loaded_level.name;
+            params.run.initial_grid = grid.clone();
+            params.run.grid = grid;
+            params.run.moves = 0;
+            params.run.resets = 0;
+            params.run.completed = false;
+            params.run.deadlock_warned = false;
+
+            if let (Some(meshes), Some(assets)) =
+                (params.meshes.as_deref_mut(), params.assets.as_deref_mut())
+            {
+                spawn_board_entities(&mut params.commands, meshes, assets, &params.run.grid);
+            }
+
+            tracing::info!(
+                level_index = params.run.level_index,
+                level_name = %params.run.level_name,
+                "Nivel de Dim07 cambiado cíclicamente"
+            );
+        }
+        Dim07Command::Reset | Dim07Command::Move(_, _) if params.run.completed => {
+            params.queue.pending.clear();
+        }
+        Dim07Command::Reset => {
+            params.run.grid = params.run.initial_grid.clone();
+            params.run.moves = 0;
+            params.run.resets = params.run.resets.saturating_add(1);
+            params.run.deadlock_warned = false;
+
+            let (px, py) = params.run.grid.player;
+            if let Ok(mut player_tf) = params.player_query.single_mut() {
+                player_tf.translation = grid_to_world(&params.run.grid, px, py, PLAYER_HEIGHT_Y);
+            }
+
+            let mut crate_cells = Vec::with_capacity(params.run.grid.crate_count());
+            for y in 0..params.run.grid.height {
+                for x in 0..params.run.grid.width {
+                    if params.run.grid.is_crate(x, y) {
                         crate_cells.push((x, y));
                     }
                 }
             }
 
             for ((mut crate_comp, mut crate_tf, mut crate_mat), (cx, cy)) in
-                crate_query.iter_mut().zip(crate_cells)
+                params.crate_query.iter_mut().zip(crate_cells)
             {
                 crate_comp.cell = (cx, cy);
-                crate_tf.translation = grid_to_world(&run.grid, cx, cy, CRATE_HEIGHT_Y);
-                if let Some(assets_ref) = assets.as_deref() {
-                    update_crate_material(&run.grid, cx, cy, assets_ref, &mut crate_mat);
+                crate_tf.translation = grid_to_world(&params.run.grid, cx, cy, CRATE_HEIGHT_Y);
+                if let Some(assets_ref) = params.assets.as_deref() {
+                    update_crate_material(&params.run.grid, cx, cy, assets_ref, &mut crate_mat);
                 }
             }
 
             tracing::info!(
-                resets = run.resets,
+                resets = params.run.resets,
                 "Tablero de Dim07 reiniciado por el jugador"
             );
         }
         Dim07Command::Move(dx, dy) => {
-            if !run.grid.try_move(dx, dy) {
+            if !params.run.grid.try_move(dx, dy) {
                 return;
             }
 
-            run.moves = run.moves.saturating_add(1);
-            let new_player = run.grid.player;
-            if let Ok(mut player_tf) = player_query.single_mut() {
-                player_tf.translation =
-                    grid_to_world(&run.grid, new_player.0, new_player.1, PLAYER_HEIGHT_Y);
+            params.run.moves = params.run.moves.saturating_add(1);
+            let new_player = params.run.grid.player;
+            if let Ok(mut player_tf) = params.player_query.single_mut() {
+                player_tf.translation = grid_to_world(
+                    &params.run.grid,
+                    new_player.0,
+                    new_player.1,
+                    PLAYER_HEIGHT_Y,
+                );
             }
 
             let mut crate_moved = false;
-            for (mut crate_comp, mut crate_tf, mut crate_mat) in &mut crate_query {
+            for (mut crate_comp, mut crate_tf, mut crate_mat) in &mut params.crate_query {
                 if crate_comp.cell == new_player {
                     if let (Ok(bx), Ok(by)) = (
                         usize::try_from(new_player.0 as isize + dx),
                         usize::try_from(new_player.1 as isize + dy),
-                    ) && run.grid.is_crate(bx, by)
+                    ) && params.run.grid.is_crate(bx, by)
                     {
                         crate_comp.cell = (bx, by);
-                        crate_tf.translation = grid_to_world(&run.grid, bx, by, CRATE_HEIGHT_Y);
-                        if let Some(assets_ref) = assets.as_deref() {
-                            update_crate_material(&run.grid, bx, by, assets_ref, &mut crate_mat);
+                        crate_tf.translation =
+                            grid_to_world(&params.run.grid, bx, by, CRATE_HEIGHT_Y);
+                        if let Some(assets_ref) = params.assets.as_deref() {
+                            update_crate_material(
+                                &params.run.grid,
+                                bx,
+                                by,
+                                assets_ref,
+                                &mut crate_mat,
+                            );
                         }
                         crate_moved = true;
                     }
@@ -453,26 +576,29 @@ fn dim07_step_grid(
                 }
             }
 
-            if !run.completed && run.grid.is_solved() {
-                run.completed = true;
-                run.deadlock_warned = false;
-                completed_writer.write(DimensionCompleted {
-                    dimension: CurrentDimension::Dim07,
-                    success: true,
-                });
+            if params.run.grid.is_solved() {
+                params.run.completed = true;
+                params.run.deadlock_warned = false;
+                if !params.run.completion_emitted {
+                    params.run.completion_emitted = true;
+                    params.completed_writer.write(DimensionCompleted {
+                        dimension: CurrentDimension::Dim07,
+                        success: true,
+                    });
+                }
             } else if crate_moved
-                && !run.deadlock_warned
-                && !run.grid.is_solvable(SOLVABILITY_MAX_STATES)
+                && !params.run.deadlock_warned
+                && !params.run.grid.is_solvable(SOLVABILITY_MAX_STATES)
             {
-                run.deadlock_warned = true;
+                params.run.deadlock_warned = true;
                 tracing::warn!(
-                    moves = run.moves,
-                    player = ?run.grid.player,
+                    moves = params.run.moves,
+                    player = ?params.run.grid.player,
                     "bloqueo irreversible detectado en Dim07"
                 );
-                deadlock_writer.write(Dim07DeadlockDetected {
-                    moves: run.moves,
-                    player: run.grid.player,
+                params.deadlock_writer.write(Dim07DeadlockDetected {
+                    moves: params.run.moves,
+                    player: params.run.grid.player,
                 });
             }
         }
@@ -496,7 +622,7 @@ fn update_crate_material(
     }
 }
 
-/// Punto de entrada para la app y para las pruebas de la dimensiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n aislada.
+/// Punto de entrada para la app y para las pruebas de la dimensión aislada.
 pub fn register(app: &mut App) {
     scar_core::dimension::add_dimension::<Dim07Plugin>(app);
     Dim07Plugin.build(app);
@@ -807,5 +933,93 @@ mod tests {
                 .count(),
             0
         );
+    }
+
+    #[test]
+    fn turn_right_cycles_all_levels_and_resets_board() {
+        let mut app = headless_app();
+        enter_dim07(&mut app);
+
+        {
+            let run = app.world().resource::<Dim07Run>();
+            assert_eq!(run.level_index, 0);
+            assert_eq!(run.level_name, level::DEFAULT_LEVEL_NAME);
+            assert_eq!(run.grid.crate_count(), 2);
+            assert_eq!(run.grid.goal_count(), 2);
+        }
+
+        tap_action(&mut app, PlayerAction::MoveRight);
+        assert_eq!(app.world().resource::<Dim07Run>().moves, 1);
+
+        let expected_cycle = [
+            (1usize, "Sendero del Lienzo", 1usize, 1usize),
+            (2, "Pasillos de Tinta", 2, 2),
+            (3, "Cámara de Tres Trazos", 3, 3),
+            (0, level::DEFAULT_LEVEL_NAME, 2, 2),
+        ];
+
+        for (expected_index, expected_name, expected_crates, expected_goals) in expected_cycle {
+            tap_action(&mut app, PlayerAction::TurnRight);
+
+            {
+                let run = app.world().resource::<Dim07Run>();
+                assert_eq!(run.level_index, expected_index);
+                assert_eq!(run.level_name, expected_name);
+                assert_eq!(run.moves, 0);
+                assert_eq!(run.resets, 0);
+                assert!(!run.deadlock_warned);
+                assert!(!run.completed);
+                assert_eq!(run.grid.crate_count(), expected_crates);
+                assert_eq!(run.grid.goal_count(), expected_goals);
+            }
+
+            let crate_entities = app
+                .world_mut()
+                .query_filtered::<Entity, With<Dim07Crate>>()
+                .iter(app.world())
+                .count();
+            assert_eq!(crate_entities, expected_crates);
+
+            let goal_entities = app
+                .world_mut()
+                .query_filtered::<Entity, With<Dim07Goal>>()
+                .iter(app.world())
+                .count();
+            assert_eq!(goal_entities, expected_goals);
+
+            let player_entities = app
+                .world_mut()
+                .query_filtered::<Entity, With<Dim07Player>>()
+                .iter(app.world())
+                .count();
+            assert_eq!(player_entities, 1);
+        }
+    }
+
+    #[test]
+    fn cycled_level_can_be_solved_and_emits_single_completion() {
+        let mut app = headless_app();
+        enter_dim07(&mut app);
+
+        tap_action(&mut app, PlayerAction::TurnRight);
+
+        let initial_grid = {
+            let run = app.world().resource::<Dim07Run>();
+            assert_eq!(run.level_index, 1);
+            run.initial_grid.clone()
+        };
+
+        let winning_moves = find_winning_actions(&initial_grid);
+        assert!(
+            !winning_moves.is_empty(),
+            "el nivel 2 debe tener una secuencia ganadora"
+        );
+
+        for action in winning_moves {
+            tap_action(&mut app, action);
+        }
+
+        assert!(app.world().resource::<Dim07Run>().completed);
+        assert_eq!(app.world().resource::<RecordedCompletions>().0.len(), 1);
     }
 }
