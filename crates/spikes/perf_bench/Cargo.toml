@@ -1,0 +1,18 @@
+[package]
+name = "perf_bench"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "perf_bench"
+path = "src/main.rs"
+
+[dependencies]
+bevy = { workspace = true, features = ["bevy_state"] }
+scar_core = { workspace = true }
+scar_kit_combat = { workspace = true }
+scar_kit_stealth = { workspace = true }
+scar_kit_puzzle = { workspace = true }

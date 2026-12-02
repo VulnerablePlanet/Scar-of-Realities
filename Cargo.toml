@@ -30,6 +30,7 @@ members = [
     "crates/spikes/style_spike",
     "crates/spikes/rhythm_spike",
     "crates/spikes/skein_spike",
+    "crates/spikes/perf_bench",
 ]
 default-members = ["crates/app"]
 
