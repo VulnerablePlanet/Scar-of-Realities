@@ -207,11 +207,8 @@ fn spawn_hub(
             angle.sin() * distance,
         );
         let locked = !progress.is_ring_unlocked(*ring);
-        let mut color = Color::hsl((index as f32) * 36.0, 0.85, 0.55);
-        if locked {
-            // Un anillo cerrado se ve apagado: el jugador sabe que falta progreso.
-            color = color.mix(&Color::srgb(0.25, 0.25, 0.3), 0.75);
-        }
+        let completed = progress.0.contains(dimension);
+        let (color, emissive) = planet_appearance(index, locked, completed);
         commands.spawn((
             Name::new(format!("planet_{:?}", dimension)),
             Planet {
@@ -221,17 +218,39 @@ fn spawn_hub(
             Mesh3d(meshes.add(Sphere::new(*radius))),
             MeshMaterial3d(materials.add(StandardMaterial {
                 base_color: color,
-                emissive: if locked {
-                    LinearRgba::new(0.05, 0.05, 0.06, 1.0)
-                } else {
-                    color.to_linear() * 0.35
-                },
+                emissive,
                 perceptual_roughness: 0.8,
                 ..default()
             })),
             Transform::from_translation(position),
             DespawnOnExit(InGameState::Hub),
         ));
+    }
+}
+
+/// Aspecto de un planeta: color base y emisión según su estado.
+///
+/// Tres estados legibles de un vistazo, sin texto:
+/// - bloqueado: apagado (su anillo aún no está abierto),
+/// - disponible: color vivo por índice,
+/// - completado: halo brillante y estable.
+pub fn planet_appearance(index: usize, locked: bool, completed: bool) -> (Color, LinearRgba) {
+    if completed {
+        // Halo: se ve que ya está hecho aunque esté lejos.
+        return (
+            Color::srgb(0.45, 0.95, 0.75),
+            LinearRgba::new(0.5, 2.2, 1.6, 1.0),
+        );
+    }
+    let base = Color::hsl((index as f32) * 36.0, 0.85, 0.55);
+    if locked {
+        // Un anillo cerrado se ve apagado: el jugador sabe que falta progreso.
+        (
+            base.mix(&Color::srgb(0.25, 0.25, 0.3), 0.75),
+            LinearRgba::new(0.05, 0.05, 0.06, 1.0),
+        )
+    } else {
+        (base, base.to_linear() * 0.35)
     }
 }
 
@@ -408,6 +427,26 @@ mod tests {
             counts[ring as usize] += 1;
         }
         assert_eq!(counts, [3, 4, 3]);
+    }
+
+    #[test]
+    fn completed_planet_is_brighter_than_locked() {
+        let brightness = |glow: LinearRgba| glow.red + glow.green + glow.blue;
+
+        let (available_color, available_glow) = planet_appearance(2, false, false);
+        let (locked_color, locked_glow) = planet_appearance(2, true, false);
+        let (done_color, done_glow) = planet_appearance(2, false, true);
+
+        assert_ne!(available_color, locked_color, "bloqueado se distingue");
+        assert!(
+            brightness(locked_glow) < brightness(available_glow),
+            "el bloqueado es más apagado"
+        );
+        assert!(
+            brightness(done_glow) > brightness(available_glow),
+            "el completado brilla más que el disponible"
+        );
+        assert_ne!(done_color, available_color);
     }
 
     #[test]
