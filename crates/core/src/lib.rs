@@ -19,6 +19,7 @@ pub mod prelude {
     pub use crate::input::{PlayerAction, PlayerActions};
     pub use crate::messages::{
         DimensionCompleted, DimensionFailed, DockPrompt, EchoId, EchoUnlocked, PlayerModifiers,
+        SaveAvailable,
     };
     pub use crate::noise::MultiverseNoise;
     pub use crate::plugins::add_shared_plugin;
@@ -40,6 +41,7 @@ impl Plugin for CorePlugin {
             .add_message::<messages::DimensionCompleted>()
             .add_message::<messages::DimensionFailed>()
             .add_message::<messages::EchoUnlocked>()
-            .add_message::<messages::DockPrompt>();
+            .add_message::<messages::DockPrompt>()
+            .add_message::<messages::SaveAvailable>();
     }
 }

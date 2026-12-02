@@ -1,15 +1,30 @@
-//! Menú de pausa y pantallas de juego.
+//! Menú principal, flujo de arranque visual y menú de pausa.
 //!
 //! Reglas:
 //! - La UI no lee resources de otros dominios: reacciona a `PlayerActions` y
-//!   a mensajes del dominio.
+//!   a mensajes del dominio (`SaveAvailable`).
 //! - Todo nodo vive dentro del estado correspondiente con `DespawnOnExit`.
-//! - La pausa congela el tiempo virtual (`Time<Virtual>`), no solo la UI.
+//! - La pausa congela el tiempo virtual (`Time<Virtual>`); volver al menú
+//!   lo despausa explícitamente y restablece `PauseState::Running`.
 
+use bevy::app::AppExit;
 use bevy::prelude::*;
 use bevy::state::state_scoped::DespawnOnExit;
 use scar_core::input::{PlayerAction, PlayerActions};
-use scar_core::states::AppState;
+use scar_core::messages::SaveAvailable;
+use scar_core::states::{AppState, InGameState};
+
+const BIT_UP: u8 = 1 << 0;
+const BIT_DOWN: u8 = 1 << 1;
+const BIT_CONFIRM: u8 = 1 << 2;
+
+const COLOR_TITLE: Color = Color::srgb(0.95, 0.90, 0.72);
+const COLOR_TEXT_SELECTED: Color = Color::srgb(1.0, 0.92, 0.45);
+const COLOR_TEXT_NORMAL: Color = Color::srgb(0.84, 0.85, 0.92);
+const COLOR_BG_SELECTED: Color = Color::srgba(0.26, 0.20, 0.42, 0.95);
+const COLOR_BG_NORMAL: Color = Color::srgba(0.10, 0.09, 0.16, 0.80);
+const COLOR_MENU_BACKDROP: Color = Color::srgb(0.04, 0.03, 0.08);
+const COLOR_PAUSE_BACKDROP: Color = Color::srgba(0.02, 0.0, 0.05, 0.78);
 
 /// Estado de pausa, independiente del estado de juego: pausar no desmonta la
 /// escena, solo congela la simulación.
@@ -20,14 +35,494 @@ pub enum PauseState {
     Paused,
 }
 
+/// Opciones disponibles en el menú principal (`AppState::Menu`).
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MainMenuOption {
+    Play,
+    Continue,
+    Settings,
+    Quit,
+}
+
+impl MainMenuOption {
+    /// Etiqueta visible en español de la opción.
+    pub const fn label(self) -> &'static str {
+        match self {
+            MainMenuOption::Play => "Jugar",
+            MainMenuOption::Continue => "Continuar",
+            MainMenuOption::Settings => "Ajustes",
+            MainMenuOption::Quit => "Salir",
+        }
+    }
+
+    /// Lista ordenada de opciones visibles según haya save cargado.
+    pub fn visible_options(has_save: bool) -> Vec<Self> {
+        let mut options = vec![Self::Play];
+        if has_save {
+            options.push(Self::Continue);
+        }
+        options.push(Self::Settings);
+        options.push(Self::Quit);
+        options
+    }
+}
+
+/// Índice actualmente resaltado en el menú principal.
+#[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct MainMenuSelection {
+    pub index: usize,
+}
+
+/// Opciones del submenú de pausa (`PauseState::Paused`).
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PauseMenuOption {
+    Resume,
+    ReturnToMenu,
+}
+
+impl PauseMenuOption {
+    /// Lista fija de opciones del menú de pausa.
+    pub const ALL: [Self; 2] = [Self::Resume, Self::ReturnToMenu];
+
+    /// Etiqueta visible en español de la opción.
+    pub const fn label(self) -> &'static str {
+        match self {
+            PauseMenuOption::Resume => "Reanudar",
+            PauseMenuOption::ReturnToMenu => "Volver al menú",
+        }
+    }
+}
+
+/// Índice actualmente resaltado en el submenú de pausa.
+#[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct PauseMenuSelection {
+    pub index: usize,
+}
+
+#[derive(Resource, Debug, Default)]
+struct MenuSaveStatus {
+    available: bool,
+}
+
+#[derive(Resource, Debug, Default)]
+struct MainMenuLatch(InputLatch);
+
+#[derive(Resource, Debug, Default)]
+struct PauseMenuLatch(InputLatch);
+
+#[derive(Resource, Debug, Default)]
+struct PendingMainClick(Option<MainMenuOption>);
+
+#[derive(Resource, Debug, Default)]
+struct PendingPauseClick(Option<PauseMenuOption>);
+
+#[derive(Component, Debug)]
+struct MainMenuOptionsContainer {
+    rendered_save_available: bool,
+}
+
+#[derive(Component, Debug, Clone, Copy)]
+struct MainMenuOptionText {
+    option: MainMenuOption,
+}
+
+#[derive(Component, Debug)]
+struct MainMenuNoticeText;
+
+#[derive(Component, Debug, Clone, Copy)]
+struct PauseMenuOptionText {
+    option: PauseMenuOption,
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+struct InputLatch {
+    prev_mask: u8,
+}
+
+impl InputLatch {
+    fn from_actions(actions: &PlayerActions) -> Self {
+        Self {
+            prev_mask: current_action_mask(actions),
+        }
+    }
+
+    fn poll_edges(&mut self, actions: &PlayerActions) -> MenuNavInput {
+        let current = current_action_mask(actions);
+        let rising = current & !self.prev_mask;
+        self.prev_mask = current;
+        MenuNavInput {
+            up: rising & BIT_UP != 0,
+            down: rising & BIT_DOWN != 0,
+            confirm: rising & BIT_CONFIRM != 0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct MenuNavInput {
+    up: bool,
+    down: bool,
+    confirm: bool,
+}
+
+fn current_action_mask(actions: &PlayerActions) -> u8 {
+    let mut mask = 0;
+    if actions.pressed(PlayerAction::MoveForward) {
+        mask |= BIT_UP;
+    }
+    if actions.pressed(PlayerAction::MoveBack) {
+        mask |= BIT_DOWN;
+    }
+    if actions.pressed(PlayerAction::Interact) {
+        mask |= BIT_CONFIRM;
+    }
+    mask
+}
+
+fn step_index(index: &mut usize, len: usize, delta: isize) {
+    if len == 0 {
+        *index = 0;
+        return;
+    }
+    let current = (*index).min(len - 1) as isize;
+    *index = current.wrapping_add(delta).rem_euclid(len as isize) as usize;
+}
+
+/// Plugin que gestiona el menú principal y el overlay de pausa.
 pub struct MenusPlugin;
 
 impl Plugin for MenusPlugin {
     fn build(&self, app: &mut App) {
-        app.init_state::<PauseState>()
+        app.add_message::<SaveAvailable>()
+            .init_state::<PauseState>()
+            .init_resource::<MainMenuSelection>()
+            .init_resource::<PauseMenuSelection>()
+            .init_resource::<MenuSaveStatus>()
+            .init_resource::<MainMenuLatch>()
+            .init_resource::<PauseMenuLatch>()
+            .init_resource::<PendingMainClick>()
+            .init_resource::<PendingPauseClick>()
+            .add_systems(
+                OnEnter(AppState::Menu),
+                (ensure_unpaused_in_menu, spawn_main_menu).chain(),
+            )
+            .add_systems(Update, receive_save_available)
+            .add_systems(
+                Update,
+                (
+                    sync_main_menu_options,
+                    handle_main_menu_input,
+                    render_main_menu_selection,
+                )
+                    .chain()
+                    .after(receive_save_available)
+                    .run_if(in_state(AppState::Menu)),
+            )
             .add_systems(Update, toggle_pause.run_if(in_state(AppState::InGame)))
-            .add_systems(OnEnter(PauseState::Paused), (spawn_pause_menu, pause_time))
+            .add_systems(OnEnter(PauseState::Paused), (pause_time, spawn_pause_menu))
+            .add_systems(
+                Update,
+                (handle_pause_menu_input, render_pause_menu_selection)
+                    .chain()
+                    .run_if(in_state(AppState::InGame))
+                    .run_if(in_state(PauseState::Paused)),
+            )
             .add_systems(OnExit(PauseState::Paused), unpause_time);
+    }
+}
+
+fn ensure_unpaused_in_menu(
+    pause: Res<State<PauseState>>,
+    mut next_pause: ResMut<NextState<PauseState>>,
+    mut virtual_time: ResMut<Time<Virtual>>,
+) {
+    virtual_time.unpause();
+    if *pause.get() != PauseState::Running {
+        next_pause.set(PauseState::Running);
+    }
+}
+
+fn receive_save_available(
+    mut reader: MessageReader<SaveAvailable>,
+    mut status: ResMut<MenuSaveStatus>,
+) {
+    if let Some(latest) = reader.read().last() {
+        status.available = latest.available;
+    }
+}
+
+fn spawn_main_menu(
+    mut commands: Commands,
+    save_status: Res<MenuSaveStatus>,
+    actions: Res<PlayerActions>,
+    mut selection: ResMut<MainMenuSelection>,
+    mut latch: ResMut<MainMenuLatch>,
+    mut pending_click: ResMut<PendingMainClick>,
+) {
+    selection.index = 0;
+    latch.0 = InputLatch::from_actions(&actions);
+    pending_click.0 = None;
+
+    commands.spawn((
+        Name::new("main_menu_camera"),
+        Camera2d,
+        DespawnOnExit(AppState::Menu),
+    ));
+
+    let has_save = save_status.available;
+    let options = MainMenuOption::visible_options(has_save);
+
+    commands
+        .spawn((
+            Name::new("main_menu"),
+            Node {
+                width: percent(100),
+                height: percent(100),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                flex_direction: FlexDirection::Column,
+                row_gap: px(20),
+                ..default()
+            },
+            BackgroundColor(COLOR_MENU_BACKDROP),
+            DespawnOnExit(AppState::Menu),
+        ))
+        .with_children(|parent| {
+            parent.spawn((
+                Name::new("main_menu_title"),
+                Text::new("SCAR OF REALITIES"),
+                TextFont {
+                    font_size: 52.0.into(),
+                    ..default()
+                },
+                TextColor(COLOR_TITLE),
+            ));
+
+            parent
+                .spawn((
+                    Name::new("main_menu_options"),
+                    MainMenuOptionsContainer {
+                        rendered_save_available: has_save,
+                    },
+                    Node {
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Stretch,
+                        row_gap: px(10),
+                        min_width: px(260),
+                        ..default()
+                    },
+                ))
+                .with_children(|list| {
+                    for (idx, option) in options.iter().copied().enumerate() {
+                        spawn_main_option_row(list, option, idx == selection.index);
+                    }
+                });
+
+            parent.spawn((
+                Name::new("main_menu_notice"),
+                MainMenuNoticeText,
+                Text::new(""),
+                TextFont {
+                    font_size: 20.0.into(),
+                    ..default()
+                },
+                TextColor(COLOR_TEXT_NORMAL),
+            ));
+        });
+}
+
+fn option_visuals(selected: bool, label: &str) -> (String, Color, Color) {
+    let prefix = if selected { "> " } else { "  " };
+    let text_color = if selected {
+        COLOR_TEXT_SELECTED
+    } else {
+        COLOR_TEXT_NORMAL
+    };
+    let bg_color = if selected {
+        COLOR_BG_SELECTED
+    } else {
+        COLOR_BG_NORMAL
+    };
+    (format!("{prefix}{label}"), text_color, bg_color)
+}
+
+fn spawn_main_option_row(
+    parent: &mut ChildSpawnerCommands,
+    option: MainMenuOption,
+    selected: bool,
+) {
+    let (text, text_color, bg_color) = option_visuals(selected, option.label());
+
+    parent
+        .spawn((
+            option,
+            Node {
+                padding: UiRect::axes(px(20), px(10)),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            BackgroundColor(bg_color),
+        ))
+        .observe(
+            move |_: On<PointerOver>,
+                  save_status: Res<MenuSaveStatus>,
+                  mut selection: ResMut<MainMenuSelection>| {
+                if let Some(pos) = MainMenuOption::visible_options(save_status.available)
+                    .iter()
+                    .position(|candidate| *candidate == option)
+                {
+                    selection.index = pos;
+                }
+            },
+        )
+        .observe(
+            move |mut click: On<PointerClick>,
+                  save_status: Res<MenuSaveStatus>,
+                  mut selection: ResMut<MainMenuSelection>,
+                  mut pending: ResMut<PendingMainClick>| {
+                if click.button != PointerButton::Primary {
+                    return;
+                }
+                click.propagate(false);
+                if let Some(pos) = MainMenuOption::visible_options(save_status.available)
+                    .iter()
+                    .position(|candidate| *candidate == option)
+                {
+                    selection.index = pos;
+                }
+                pending.0 = Some(option);
+            },
+        )
+        .with_children(|row| {
+            row.spawn((
+                MainMenuOptionText { option },
+                Text::new(text),
+                TextFont {
+                    font_size: 28.0.into(),
+                    ..default()
+                },
+                TextColor(text_color),
+            ));
+        });
+}
+
+fn sync_main_menu_options(
+    mut commands: Commands,
+    save_status: Res<MenuSaveStatus>,
+    mut selection: ResMut<MainMenuSelection>,
+    mut containers: Query<(Entity, &mut MainMenuOptionsContainer)>,
+    existing_options: Query<Entity, With<MainMenuOption>>,
+) {
+    let Ok((container_entity, mut container)) = containers.single_mut() else {
+        return;
+    };
+    if container.rendered_save_available == save_status.available {
+        return;
+    }
+
+    let prev_options = MainMenuOption::visible_options(container.rendered_save_available);
+    let prev_selected = prev_options.get(selection.index).copied();
+
+    for entity in &existing_options {
+        commands.entity(entity).despawn();
+    }
+
+    let next_options = MainMenuOption::visible_options(save_status.available);
+    selection.index = prev_selected
+        .and_then(|target| next_options.iter().position(|opt| *opt == target))
+        .unwrap_or(0);
+    container.rendered_save_available = save_status.available;
+
+    let selected_index = selection.index;
+    commands.entity(container_entity).with_children(|list| {
+        for (idx, option) in next_options.iter().copied().enumerate() {
+            spawn_main_option_row(list, option, idx == selected_index);
+        }
+    });
+}
+
+#[derive(bevy::ecs::system::SystemParam)]
+struct MainMenuInputParams<'w, 's> {
+    actions: Res<'w, PlayerActions>,
+    save_status: Res<'w, MenuSaveStatus>,
+    latch: ResMut<'w, MainMenuLatch>,
+    selection: ResMut<'w, MainMenuSelection>,
+    pending_click: ResMut<'w, PendingMainClick>,
+    next_app: ResMut<'w, NextState<AppState>>,
+    next_ingame: ResMut<'w, NextState<InGameState>>,
+    notice: Query<'w, 's, &'static mut Text, With<MainMenuNoticeText>>,
+    app_exit: MessageWriter<'w, AppExit>,
+}
+
+fn handle_main_menu_input(mut params: MainMenuInputParams) {
+    let options = MainMenuOption::visible_options(params.save_status.available);
+    if options.is_empty() {
+        return;
+    }
+    if params.selection.index >= options.len() {
+        params.selection.index = 0;
+    }
+
+    let nav = params.latch.0.poll_edges(&params.actions);
+    if nav.up {
+        step_index(&mut params.selection.index, options.len(), -1);
+    }
+    if nav.down {
+        step_index(&mut params.selection.index, options.len(), 1);
+    }
+
+    let activated = params
+        .pending_click
+        .0
+        .take()
+        .or_else(|| nav.confirm.then_some(options[params.selection.index]));
+
+    let Some(option) = activated else {
+        return;
+    };
+
+    match option {
+        MainMenuOption::Play | MainMenuOption::Continue => {
+            params.next_app.set(AppState::InGame);
+            params.next_ingame.set(InGameState::Hub);
+        }
+        MainMenuOption::Settings => {
+            if let Ok(mut text) = params.notice.single_mut() {
+                **text = "Ajustes disponibles próximamente".to_string();
+            }
+        }
+        MainMenuOption::Quit => {
+            params.app_exit.write(AppExit::Success);
+        }
+    }
+}
+
+fn render_main_menu_selection(
+    save_status: Res<MenuSaveStatus>,
+    selection: Res<MainMenuSelection>,
+    mut rows: Query<(&MainMenuOption, &mut BackgroundColor)>,
+    mut labels: Query<(&MainMenuOptionText, &mut Text, &mut TextColor)>,
+) {
+    let options = MainMenuOption::visible_options(save_status.available);
+    let selected_option = options.get(selection.index).copied();
+
+    for (option, mut bg) in &mut rows {
+        let is_selected = Some(*option) == selected_option;
+        bg.0 = if is_selected {
+            COLOR_BG_SELECTED
+        } else {
+            COLOR_BG_NORMAL
+        };
+    }
+
+    for (label, mut text, mut color) in &mut labels {
+        let is_selected = Some(label.option) == selected_option;
+        let (expected, text_color, _) = option_visuals(is_selected, label.option.label());
+        if **text != expected {
+            **text = expected;
+        }
+        color.0 = text_color;
     }
 }
 
@@ -54,7 +549,17 @@ fn unpause_time(mut virtual_time: ResMut<Time<Virtual>>) {
     virtual_time.unpause();
 }
 
-fn spawn_pause_menu(mut commands: Commands) {
+fn spawn_pause_menu(
+    mut commands: Commands,
+    actions: Res<PlayerActions>,
+    mut selection: ResMut<PauseMenuSelection>,
+    mut latch: ResMut<PauseMenuLatch>,
+    mut pending_click: ResMut<PendingPauseClick>,
+) {
+    selection.index = 0;
+    latch.0 = InputLatch::from_actions(&actions);
+    pending_click.0 = None;
+
     commands
         .spawn((
             Name::new("pause_menu"),
@@ -65,28 +570,174 @@ fn spawn_pause_menu(mut commands: Commands) {
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
                 flex_direction: FlexDirection::Column,
-                row_gap: px(12),
+                row_gap: px(16),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.02, 0.0, 0.05, 0.75)),
+            BackgroundColor(COLOR_PAUSE_BACKDROP),
             DespawnOnExit(PauseState::Paused),
         ))
         .with_children(|parent| {
             parent.spawn((
+                Name::new("pause_menu_title"),
                 Text::new("PAUSA"),
                 TextFont {
                     font_size: 48.0.into(),
                     ..default()
                 },
-                TextColor(Color::WHITE),
+                TextColor(COLOR_TITLE),
             ));
+
+            parent
+                .spawn((
+                    Name::new("pause_menu_options"),
+                    Node {
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Stretch,
+                        row_gap: px(10),
+                        min_width: px(260),
+                        ..default()
+                    },
+                ))
+                .with_children(|list| {
+                    for (idx, option) in PauseMenuOption::ALL.iter().copied().enumerate() {
+                        spawn_pause_option_row(list, option, idx == selection.index);
+                    }
+                });
+
             parent.spawn((
                 Text::new("Esc para continuar"),
                 TextFont {
-                    font_size: 22.0.into(),
+                    font_size: 20.0.into(),
                     ..default()
                 },
-                TextColor(Color::srgb(0.8, 0.8, 0.9)),
+                TextColor(COLOR_TEXT_NORMAL),
             ));
         });
+}
+
+fn spawn_pause_option_row(
+    parent: &mut ChildSpawnerCommands,
+    option: PauseMenuOption,
+    selected: bool,
+) {
+    let (text, text_color, bg_color) = option_visuals(selected, option.label());
+
+    parent
+        .spawn((
+            option,
+            Node {
+                padding: UiRect::axes(px(20), px(10)),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            BackgroundColor(bg_color),
+        ))
+        .observe(
+            move |_: On<PointerOver>, mut selection: ResMut<PauseMenuSelection>| {
+                if let Some(pos) = PauseMenuOption::ALL
+                    .iter()
+                    .position(|candidate| *candidate == option)
+                {
+                    selection.index = pos;
+                }
+            },
+        )
+        .observe(
+            move |mut click: On<PointerClick>,
+                  mut selection: ResMut<PauseMenuSelection>,
+                  mut pending: ResMut<PendingPauseClick>| {
+                if click.button != PointerButton::Primary {
+                    return;
+                }
+                click.propagate(false);
+                if let Some(pos) = PauseMenuOption::ALL
+                    .iter()
+                    .position(|candidate| *candidate == option)
+                {
+                    selection.index = pos;
+                }
+                pending.0 = Some(option);
+            },
+        )
+        .with_children(|row| {
+            row.spawn((
+                PauseMenuOptionText { option },
+                Text::new(text),
+                TextFont {
+                    font_size: 26.0.into(),
+                    ..default()
+                },
+                TextColor(text_color),
+            ));
+        });
+}
+
+fn handle_pause_menu_input(
+    actions: Res<PlayerActions>,
+    mut latch: ResMut<PauseMenuLatch>,
+    mut selection: ResMut<PauseMenuSelection>,
+    mut pending_click: ResMut<PendingPauseClick>,
+    mut next_pause: ResMut<NextState<PauseState>>,
+    mut next_app: ResMut<NextState<AppState>>,
+    mut virtual_time: ResMut<Time<Virtual>>,
+) {
+    let options = PauseMenuOption::ALL;
+    if selection.index >= options.len() {
+        selection.index = 0;
+    }
+
+    let nav = latch.0.poll_edges(&actions);
+    if nav.up {
+        step_index(&mut selection.index, options.len(), -1);
+    }
+    if nav.down {
+        step_index(&mut selection.index, options.len(), 1);
+    }
+
+    let activated = pending_click
+        .0
+        .take()
+        .or_else(|| nav.confirm.then_some(options[selection.index]));
+
+    let Some(option) = activated else {
+        return;
+    };
+
+    match option {
+        PauseMenuOption::Resume => {
+            next_pause.set(PauseState::Running);
+        }
+        PauseMenuOption::ReturnToMenu => {
+            virtual_time.unpause();
+            next_pause.set(PauseState::Running);
+            next_app.set(AppState::Menu);
+        }
+    }
+}
+
+fn render_pause_menu_selection(
+    selection: Res<PauseMenuSelection>,
+    mut rows: Query<(&PauseMenuOption, &mut BackgroundColor)>,
+    mut labels: Query<(&PauseMenuOptionText, &mut Text, &mut TextColor)>,
+) {
+    let selected_option = PauseMenuOption::ALL.get(selection.index).copied();
+
+    for (option, mut bg) in &mut rows {
+        let is_selected = Some(*option) == selected_option;
+        bg.0 = if is_selected {
+            COLOR_BG_SELECTED
+        } else {
+            COLOR_BG_NORMAL
+        };
+    }
+
+    for (label, mut text, mut color) in &mut labels {
+        let is_selected = Some(label.option) == selected_option;
+        let (expected, text_color, _) = option_visuals(is_selected, label.option.label());
+        if **text != expected {
+            **text = expected;
+        }
+        color.0 = text_color;
+    }
 }

@@ -28,6 +28,12 @@ pub struct DimensionFailed {
     pub reason: String,
 }
 
+/// Indica a la UI si existe una partida guardada disponible para continuar.
+#[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SaveAvailable {
+    pub available: bool,
+}
+
 /// Eco desbloqueado; modifica `PlayerModifiers`, nunca desbloquea mecánicas.
 #[derive(Message, Debug, Clone)]
 pub struct EchoUnlocked {
