@@ -114,7 +114,12 @@ impl CompletedDimensions {
 
 /// Planeta más cercano dentro del rango de entrada.
 #[derive(Resource, Debug, Default)]
-pub struct DockTarget(pub Option<CurrentDimension>);
+pub struct DockTarget {
+    /// Dimensión a la que se puede entrar (`None` si no hay ninguna al alcance).
+    pub dimension: Option<CurrentDimension>,
+    /// Último aviso enviado a la UI: evita repetirlo cada frame.
+    last_prompt: Option<(CurrentDimension, bool)>,
+}
 
 /// Marcador de la nave del Hub.
 #[derive(Component, Debug, Default)]
@@ -325,8 +330,11 @@ fn hub_camera_follow(
     camera.look_at(ship.translation, Vec3::Y);
 }
 
-/// Calcula el planeta más cercano dentro de `DOCK_DISTANCE` al que se puede entrar
-/// y avisa a la UI cuando cambia.
+/// Calcula el planeta más cercano dentro de `DOCK_DISTANCE` y avisa a la UI
+/// cuando cambia.
+///
+/// Los planetas de anillos cerrados también se reportan (con `locked = true`):
+/// así el jugador entiende por qué no puede entrar, en vez de no recibir nada.
 fn hub_update_dock_target(
     ship: Query<&Transform, With<HubShip>>,
     planets: Query<(&Transform, &Planet), Without<HubShip>>,
@@ -337,23 +345,23 @@ fn hub_update_dock_target(
     let Ok(ship) = ship.single() else {
         return;
     };
-    let mut best: Option<(f32, CurrentDimension)> = None;
+    let mut best: Option<(f32, CurrentDimension, bool)> = None;
     for (transform, planet) in &planets {
-        let ring = ring_of(planet.dimension);
-        if !progress.is_ring_unlocked(ring) {
-            continue;
-        }
+        let locked = !progress.is_ring_unlocked(ring_of(planet.dimension));
         let distance = ship.translation.distance(transform.translation) - planet.radius;
-        if distance <= DOCK_DISTANCE && best.is_none_or(|(current, _)| distance < current) {
-            best = Some((distance, planet.dimension));
+        if distance <= DOCK_DISTANCE && best.is_none_or(|(current, _, _)| distance < current) {
+            best = Some((distance, planet.dimension, locked));
         }
     }
-    let previous = target.0;
-    target.0 = best.map(|(_, dimension)| dimension);
+    // Solo se puede entrar si no está bloqueado.
+    target.dimension = best.and_then(|(_, dimension, locked)| (!locked).then_some(dimension));
+    let prompt_state = best.map(|(_, dimension, locked)| (dimension, locked));
     // Solo se avisa al cambiar: la UI no repinta cada frame.
-    if previous != target.0 {
+    if target.last_prompt != prompt_state {
+        target.last_prompt = prompt_state;
         prompt.write(DockPrompt {
-            dimension: target.0,
+            dimension: prompt_state.map(|(dimension, _)| dimension),
+            locked: prompt_state.is_some_and(|(_, locked)| locked),
         });
     }
 }
@@ -374,7 +382,7 @@ fn hub_enter_dimension(
     mut next: ResMut<NextState<InGameState>>,
     mut dimension: ResMut<NextState<CurrentDimension>>,
 ) {
-    if let Some(dimension_id) = target.0
+    if let Some(dimension_id) = target.dimension
         && actions.just_pressed(PlayerAction::Interact)
     {
         dimension.set(dimension_id);

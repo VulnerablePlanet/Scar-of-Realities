@@ -333,3 +333,41 @@ fn pause_return_to_menu_unpauses_virtual_time() {
         "el tiempo virtual debe avanzar tras volver al menú ({before} -> {after})"
     );
 }
+
+#[test]
+fn dock_prompt_shows_lock_reason() {
+    let mut app = headless_app();
+    goto(&mut app, AppState::InGame);
+    app.world_mut().write_message(DockPrompt {
+        dimension: Some(CurrentDimension::Dim08),
+        locked: true,
+    });
+    app.update();
+    let texts: Vec<String> = app
+        .world_mut()
+        .query::<&Text>()
+        .iter(app.world())
+        .map(|text| text.0.clone())
+        .collect();
+    assert!(
+        texts.iter().any(|text| text.contains("anillo cerrado")),
+        "{texts:?}"
+    );
+
+    // Al desbloquearse muestra la invitación a entrar.
+    app.world_mut().write_message(DockPrompt {
+        dimension: Some(CurrentDimension::Dim08),
+        locked: false,
+    });
+    app.update();
+    let texts: Vec<String> = app
+        .world_mut()
+        .query::<&Text>()
+        .iter(app.world())
+        .map(|text| text.0.clone())
+        .collect();
+    assert!(
+        texts.iter().any(|text| text.contains("Enter para entrar")),
+        "{texts:?}"
+    );
+}

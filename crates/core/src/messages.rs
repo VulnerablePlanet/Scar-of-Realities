@@ -19,6 +19,9 @@ pub struct DimensionCompleted {
 #[derive(Message, Debug, Clone, PartialEq, Eq)]
 pub struct DockPrompt {
     pub dimension: Option<CurrentDimension>,
+    /// El anillo de esa dimensión aún está cerrado: se muestra el motivo en
+    /// vez de "Enter para entrar".
+    pub locked: bool,
 }
 
 /// La dimensión falló y el FallbackErrorHandler pidió volver al Hub.

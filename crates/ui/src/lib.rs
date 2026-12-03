@@ -116,9 +116,13 @@ fn update_dock_prompt(
     let Ok(mut text) = text.single_mut() else {
         return;
     };
-    **text = match prompt.dimension {
-        Some(dimension) => format!("Enter para entrar a {:?}", dimension),
-        None => String::new(),
+    **text = match (prompt.dimension, prompt.locked) {
+        (Some(dimension), true) => format!(
+            "{:?} está en un anillo cerrado: completa 2 dimensiones del anillo anterior",
+            dimension
+        ),
+        (Some(dimension), false) => format!("Enter para entrar a {:?}", dimension),
+        (None, _) => String::new(),
     };
 }
 
