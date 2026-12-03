@@ -25,6 +25,19 @@ pub const DOCK_DISTANCE: f32 = 6.0;
 pub const HUB_LIMIT: f32 = 60.0;
 /// Velocidad de la nave en el Hub.
 pub const HUB_SPEED: f32 = 18.0;
+/// Desplazamiento de la cámara respecto a la nave.
+pub const CAMERA_OFFSET: Vec3 = Vec3::new(0.0, 14.0, 28.0);
+/// Rigidez del seguimiento de cámara (más alto, más pegada).
+pub const CAMERA_STIFFNESS: f32 = 6.0;
+
+/// Avance del seguimiento de cámara con amortiguación independiente del frame.
+///
+/// `1 - e^(-k·dt)` da el mismo resultado a cualquier FPS (dos pasos de medio
+/// frame equivalen a uno entero), a diferencia de un `lerp` con factor fijo.
+pub fn follow_camera(current: Vec3, target: Vec3, dt: f32, stiffness: f32) -> Vec3 {
+    let factor = 1.0 - (-stiffness.max(0.0) * dt.max(0.0)).exp();
+    current.lerp(target, factor.clamp(0.0, 1.0))
+}
 /// Dimensiones que hay que completar del anillo anterior para abrir el siguiente.
 pub const RING_GATE: usize = 2;
 
@@ -107,6 +120,10 @@ pub struct DockTarget(pub Option<CurrentDimension>);
 #[derive(Component, Debug, Default)]
 pub struct HubShip;
 
+/// Marcador de la cámara del Hub (sigue a la nave).
+#[derive(Component, Debug, Default)]
+pub struct HubCamera;
+
 pub struct HubPlugin;
 
 impl Plugin for HubPlugin {
@@ -125,6 +142,7 @@ impl Plugin for HubPlugin {
                 (
                     hub_flight,
                     hub_clamp_position,
+                    hub_camera_follow,
                     hub_update_dock_target,
                     hub_enter_dimension,
                 )
@@ -158,6 +176,7 @@ fn spawn_hub(
     ));
     commands.spawn((
         Name::new("hub_camera"),
+        HubCamera,
         Camera3d::default(),
         Transform::from_xyz(0.0, 14.0, 34.0).looking_at(Vec3::ZERO, Vec3::Y),
         DespawnOnExit(InGameState::Hub),
@@ -285,6 +304,25 @@ fn hub_clamp_position(
             transform.rotation = Quat::from_rotation_arc(Vec3::NEG_Z, velocity.0.normalize());
         }
     }
+}
+
+/// La cámara sigue a la nave: sin esto la nave puede salir de pantalla volando.
+fn hub_camera_follow(
+    time: Res<Time>,
+    ship: Query<&Transform, (With<HubShip>, Without<HubCamera>)>,
+    mut camera: Query<&mut Transform, With<HubCamera>>,
+) {
+    let (Ok(ship), Ok(mut camera)) = (ship.single(), camera.single_mut()) else {
+        return;
+    };
+    let desired = ship.translation + CAMERA_OFFSET;
+    camera.translation = follow_camera(
+        camera.translation,
+        desired,
+        time.delta_secs(),
+        CAMERA_STIFFNESS,
+    );
+    camera.look_at(ship.translation, Vec3::Y);
 }
 
 /// Calcula el planeta más cercano dentro de `DOCK_DISTANCE` al que se puede entrar
@@ -447,6 +485,31 @@ mod tests {
             "el completado brilla más que el disponible"
         );
         assert_ne!(done_color, available_color);
+    }
+
+    #[test]
+    fn camera_follow_converges_and_is_frame_rate_independent() {
+        let target = Vec3::new(10.0, 0.0, -5.0);
+        let start = Vec3::ZERO;
+
+        // Converge hacia el objetivo sin pasarse.
+        let mut position = start;
+        for _ in 0..120 {
+            position = follow_camera(position, target, 1.0 / 60.0, CAMERA_STIFFNESS);
+        }
+        assert!(position.distance(target) < 0.01, "converge: {position:?}");
+
+        // Dos pasos de medio frame ≈ un paso de frame entero.
+        let one = follow_camera(start, target, 1.0 / 30.0, CAMERA_STIFFNESS);
+        let half_a = follow_camera(start, target, 1.0 / 60.0, CAMERA_STIFFNESS);
+        let two = follow_camera(half_a, target, 1.0 / 60.0, CAMERA_STIFFNESS);
+        assert!(
+            one.distance(two) < 1.0e-3,
+            "independiente del frame: {one:?} vs {two:?}"
+        );
+
+        // dt cero no mueve la cámara.
+        assert_eq!(follow_camera(start, target, 0.0, CAMERA_STIFFNESS), start);
     }
 
     #[test]

@@ -1,16 +1,16 @@
 //! Dimension 10: plataformas con tiempo (kit de plataformas, variante de reloj).
 //!
-//! Contrato de dimensiÃƒÂ³n (ver `scar_core::dimension`):
+//! Contrato de dimensión (ver `scar_core::dimension`):
 //! - sistemas filtrados por `in_state(CurrentDimension::Dim10)`,
 //! - assets en `OnEnter` dentro de `DimensionLifecycle::Load`,
 //! - entidades con `DespawnOnExit(InGameState::Dimension)`,
 //! - al completar se emite `DimensionCompleted` una sola vez.
 //!
-//! MecÃƒÂ¡nica propia frente a la dimensiÃƒÂ³n 3: el tiempo manda. Hay un lÃƒÂ­mite de
+//! Mecánica propia frente a la dimensií³n 3: el tiempo manda. Hay un límite de
 //! `TIME_LIMIT` segundos para llegar a la meta, plataformas que se desvanecen
-//! cÃƒÂ­clicamente (si estÃƒÂ¡s encima cuando desaparece, caes) y la meta se abre
+//! cíclicamente (si estás encima cuando desaparece, caes) y la meta se abre
 //! solo tras recoger los `TOTAL_ORBS` orbes, cada uno de ellos sobre una
-//! plataforma temporal. El Eco Shield amortigua una caÃƒÂ­da (te recoloca sin
+//! plataforma temporal. El Eco Shield amortigua una caída (te recoloca sin
 //! contar como fallo).
 
 use bevy::prelude::*;
@@ -29,12 +29,16 @@ pub const TOTAL_ORBS: usize = 3;
 pub const ORB_RADIUS: f32 = 1.3;
 /// Distancia a la meta para completar.
 pub const GOAL_RADIUS: f32 = 1.3;
-/// PosiciÃƒÂ³n de inicio.
+/// Posición de inicio.
 pub const START: Vec3 = Vec3::new(0.0, 2.0, -6.0);
 /// Periodo del ciclo de las plataformas temporales (segundos).
 pub const BLINK_PERIOD: f32 = 4.0;
-/// FracciÃƒÂ³n del periodo en la que la plataforma estÃƒÂ¡ sÃƒÂ³lida.
+/// Fracción del periodo en la que la plataforma está sólida.
 pub const BLINK_SOLID_FRACTION: f32 = 0.65;
+/// Altura por debajo de la cual se considera caída.
+pub const FALL_LIMIT: f32 = -5.0;
+/// Segundos que cuesta una caída sin el Eco Shield.
+pub const FALL_PENALTY: f32 = 3.0;
 
 pub struct Dim10Plugin;
 
@@ -70,7 +74,7 @@ impl Dimension for Dim10Plugin {
 use scar_audio::{SfxRequest, sfx as sfx_paths};
 use scar_core::plugins::add_shared_plugin;
 
-/// Handles fuertes de la dimensiÃƒÂ³n: el contrato los suelta al salir.
+/// Handles fuertes de la dimensión: el contrato los suelta al salir.
 #[derive(Resource, Default)]
 pub struct Dim10Assets {
     pub player_mesh: Option<Handle<Mesh>>,
@@ -103,14 +107,14 @@ impl Dim10Run {
 #[derive(Component, Debug, Default)]
 pub struct TimeOrb;
 
-/// Plataforma que se desvanece cÃƒÂ­clicamente.
+/// Plataforma que se desvanece cíclicamente.
 #[derive(Component, Debug)]
 pub struct BlinkingPlatform {
     /// Desfase dentro del periodo para que no parpadeen todas a la vez.
     pub phase: f32,
-    /// EstÃƒÂ¡ sÃƒÂ³lida en este frame.
+    /// Está sólida en este frame.
     pub solid: bool,
-    /// ExtensiÃƒÂ³n que recupera su collider al hacerse sÃƒÂ³lida.
+    /// Extensión que recupera su collider al hacerse sólida.
     pub half_extents: Vec3,
 }
 
@@ -322,8 +326,8 @@ fn dim10_collect_orbs(
     }
 }
 
-/// Las plataformas temporales alternan sÃƒÂ³lida/hueca: cuando son huecas se les
-/// quita el componente `Platform`, asÃƒÂ­ que dejan de colisionar de verdad.
+/// Las plataformas temporales alternan sólida/hueca: cuando son huecas se les
+/// quita el componente `Platform`, así que dejan de colisionar de verdad.
 fn dim10_blink(
     mut commands: Commands,
     time: Res<Time>,
@@ -347,7 +351,7 @@ fn dim10_blink(
     }
 }
 
-/// Completa la dimensiÃƒÂ³n al llegar a la meta con todos los orbes.
+/// Completa la dimensión al llegar a la meta con todos los orbes.
 fn dim10_reach_goal(
     player: Query<&Transform, With<PlatformPlayer>>,
     goal: Query<&Transform, With<Goal>>,
@@ -369,30 +373,36 @@ fn dim10_reach_goal(
     });
 }
 
-/// Aplica el Eco Shield: una caÃƒÂ­da no te devuelve al inicio.
-fn dim10_shield(
+/// Recupera al jugador si cae al vacío.
+///
+/// Sin esto, caerse de una plataforma dejaba al jugador cayendo para siempre.
+/// El Eco Shield evita la penalización de tiempo una vez; después, como
+/// cualquier caída, cuesta `FALL_PENALTY` segundos.
+fn dim10_fall_reset(
     modifiers: Res<PlayerModifiers>,
     mut run: ResMut<Dim10Run>,
     mut player: Query<&mut Transform, With<PlatformPlayer>>,
 ) {
-    if !modifiers.shield || run.shield_used {
-        return;
-    }
     for mut transform in &mut player {
-        if transform.translation.y < -5.0 {
-            transform.translation = START;
+        if transform.translation.y >= FALL_LIMIT {
+            continue;
+        }
+        transform.translation = START;
+        if modifiers.shield && !run.shield_used {
             run.shield_used = true;
+        } else {
+            run.elapsed += FALL_PENALTY;
         }
     }
 }
 
-/// Punto de entrada para la app y para las pruebas de la dimensiÃƒÂ³n aislada.
+/// Punto de entrada para la app y para las pruebas de la dimensión aislada.
 pub fn register(app: &mut App) {
     scar_core::dimension::add_dimension::<Dim10Plugin>(app);
     Dim10Plugin.build(app);
     app.add_systems(
         Update,
-        dim10_shield.run_if(in_state(CurrentDimension::Dim10)),
+        dim10_fall_reset.run_if(in_state(CurrentDimension::Dim10)),
     );
 }
 
@@ -511,6 +521,54 @@ mod tests {
         app.update();
         let messages = app.world().resource::<Messages<DimensionCompleted>>();
         assert!(messages.is_empty(), "sin orbes la meta no cuenta");
+    }
+
+    #[test]
+    fn falling_resets_to_start_and_costs_time() {
+        let mut app = headless_app();
+        enter_dim10(&mut app);
+        app.world_mut()
+            .query_filtered::<&mut Transform, With<PlatformPlayer>>()
+            .single_mut(app.world_mut())
+            .unwrap()
+            .translation = Vec3::new(0.0, FALL_LIMIT - 1.0, 0.0);
+        app.update();
+        let run = app.world().resource::<Dim10Run>();
+        // El temporizador suma también el delta del frame: comparar con tolerancia.
+        assert!(
+            (run.elapsed - FALL_PENALTY).abs() < 0.1,
+            "sin escudo la caída cuesta tiempo: {}",
+            run.elapsed
+        );
+        let position = app
+            .world_mut()
+            .query_filtered::<&Transform, With<PlatformPlayer>>()
+            .single(app.world())
+            .unwrap()
+            .translation;
+        assert_eq!(position, START, "vuelve al inicio");
+    }
+
+    #[test]
+    fn shield_absorbs_one_fall() {
+        let mut app = headless_app();
+        enter_dim10(&mut app);
+        app.world_mut().resource_mut::<PlayerModifiers>().shield = true;
+        for _ in 0..2 {
+            app.world_mut()
+                .query_filtered::<&mut Transform, With<PlatformPlayer>>()
+                .single_mut(app.world_mut())
+                .unwrap()
+                .translation = Vec3::new(0.0, FALL_LIMIT - 1.0, 0.0);
+            app.update();
+        }
+        let run = app.world().resource::<Dim10Run>();
+        assert!(run.shield_used);
+        assert!(
+            (run.elapsed - FALL_PENALTY).abs() < 0.1,
+            "el escudo absorbe la primera caída, no la segunda: {}",
+            run.elapsed
+        );
     }
 
     #[test]
