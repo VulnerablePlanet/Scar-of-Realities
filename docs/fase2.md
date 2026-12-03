@@ -134,3 +134,14 @@ Nota técnica: el nivel se carga desde `assets/dims/dim_07/level_01.ron` con res
 - **Catálogo de niveles**: se amplía con cuatro archivos en `assets/dims/dim_07/level_01.ron` a `level_04.ron` (`Santuario de Prismas`, `Sendero del Lienzo`, `Pasillos de Tinta`, `Cámara de Tres Trazos`), ofreciendo una dificultad progresiva de 1 a 3 cajas con solubilidad verificada mediante `Grid::is_solvable`.
 - **Selector cíclico y respaldo**: la acción `PlayerAction::TurnRight` (`E` por defecto) permite cambiar de nivel de forma cíclica reconstruyendo y reiniciando el tablero, mientras que ante archivos RON ausentes o corruptos se aplica el respaldo embebido sin provocar `panic`.
 
+## Noveno slice: kit de diálogo y narración + introducción en dimensión 1
+
+| Entregable | Estado | Evidencia |
+|---|---|---|
+| Kit de diálogo (`DialogueScript`, `DialogueState`, RON con respaldo, `DialogueFinished`) | hecho | `crates/kits/dialogue` (6 tests) |
+| Guion de introducción de la dimensión 1 (3 líneas sobre resiliencia en español) | hecho | `assets/dialogue/dim01_intro.ron` |
+| Integración no bloqueante en `dim_01` y limpieza al salir | hecho | `crates/dims/dim_01` (4 tests) |
+
+Nota técnica: `scar_kit_dialogue` depende exclusivamente de `scar_core` y modela guiones puros (`DialogueScript`, `DialogueLine`, `DialogueOption`) validados con `Result` tras deserializar desde RON; ante ausencia o corrupción del archivo recurre al respaldo embebido sin provocar `panic`. `DialogueKitPlugin` procesa flancos ascendentes sobre `PlayerActions` (`MoveForward`/`MoveBack` para elegir opción, `Interact` para avanzar/confirmar) respetando `Time<Virtual>::is_paused()`, ignora acciones ya mantenidas al inicializar mediante `DialogueState::new_with_actions` y emite `DialogueFinished { id }` una sola vez. En `dim_01`, el diálogo de 3 líneas se muestra como transmisión de cabina superpuesta (`Dim01DialogueBox`) sin bloquear el combate ni el disparo, y se retira al recibir `DialogueFinished` o al salir de `InGameState::Dimension`.
+
+

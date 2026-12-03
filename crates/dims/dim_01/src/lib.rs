@@ -16,6 +16,15 @@ use scar_kit_combat::{
     Bullet, CombatKitPlugin, CombatScore, FireCooldown, Health, METEOR_RADIUS, METEOR_SPEED,
     Meteor, Player, SHIP_RADIUS, Velocity,
 };
+use scar_kit_dialogue::{
+    DialogueFinished, DialogueKitPlugin, DialogueLine, DialogueOption, DialogueScript,
+    DialogueState, DialogueSystems, candidate_dialogue_paths, format_dialogue_panel,
+};
+
+/// Identificador del diálogo de introducción de la Dimensión 01.
+pub const INTRO_DIALOGUE_ID: &str = "dim01_intro";
+/// Nombre del archivo RON del diálogo de introducción.
+pub const INTRO_DIALOGUE_FILE: &str = "dim01_intro.ron";
 
 /// Meteoros que hay que destruir para completar la dimensiÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n.
 pub const TARGET_KILLS: u32 = 10;
@@ -32,8 +41,9 @@ impl Dimension for Dim01Plugin {
     type Assets = Dim01Assets;
 
     fn build(&self, app: &mut App) {
-        add_shared_plugin(app, CombatKitPlugin::for_dimension(CurrentDimension::Dim01))
-            .init_resource::<Dim01Run>()
+        add_shared_plugin(app, CombatKitPlugin::for_dimension(CurrentDimension::Dim01));
+        add_shared_plugin(app, DialogueKitPlugin);
+        app.init_resource::<Dim01Run>()
             .add_systems(
                 OnEnter(CurrentDimension::Dim01),
                 spawn_dim01.in_set(DimensionLifecycle::Load),
@@ -41,6 +51,7 @@ impl Dimension for Dim01Plugin {
             .add_systems(
                 Update,
                 (
+                    dim01_sync_dialogue.after(DialogueSystems),
                     dim01_shoot_sfx,
                     dim01_spawn_meteors,
                     dim01_bullet_hits,
@@ -62,22 +73,49 @@ pub struct Dim01Assets {
     pub bullet_material: Option<Handle<StandardMaterial>>,
 }
 
+/// Marcador del panel en pantalla del diálogo de introducción.
+#[derive(Component, Debug)]
+pub struct Dim01DialogueBox;
+
 /// Progreso de la partida actual.
-#[derive(Resource, Debug)]
+#[derive(Resource, Debug, Default)]
 pub struct Dim01Run {
     pub elapsed: f32,
     pub spawn_timer: f32,
     pub finished: bool,
+    pub intro_finished: bool,
 }
 
-impl Default for Dim01Run {
-    fn default() -> Self {
-        Self {
-            elapsed: 0.0,
-            spawn_timer: 0.0,
-            finished: false,
-        }
+/// Respaldo embebido de 3 líneas por si el archivo RON no estuviera accesible.
+pub fn embedded_intro_script() -> DialogueScript {
+    DialogueScript {
+        id: INTRO_DIALOGUE_ID.to_string(),
+        lines: vec![
+            DialogueLine::new(
+                "Eco del Prisma",
+                "La Cicatriz astilló este cielo en meteoros, navegante, pero ningún impacto borra el rumbo de quien vuelve a levantarse.",
+            ),
+            DialogueLine::with_options(
+                "Navegante",
+                "Los fragmentos siguen cayendo sobre la arena. ¿Cómo cruzamos la tormenta sin quebrarnos?",
+                vec![
+                    DialogueOption::new("Resistir y abrir paso"),
+                    DialogueOption::new("Aprender de cada golpe"),
+                ],
+            ),
+            DialogueLine::with_options(
+                "Eco del Prisma",
+                "Caer aquí nunca es el final: cada cristal vencido templa tu impulso. Respira hondo y despeja diez fragmentos.",
+                vec![DialogueOption::new("Continuar")],
+            ),
+        ],
     }
+}
+
+/// Carga el guion de introducción desde `assets/dialogue/dim01_intro.ron` o usa el respaldo.
+pub fn load_intro_dialogue() -> DialogueScript {
+    let candidates = candidate_dialogue_paths(INTRO_DIALOGUE_FILE);
+    DialogueScript::load_with_fallback(&candidates, embedded_intro_script)
 }
 
 fn spawn_dim01(
@@ -86,9 +124,37 @@ fn spawn_dim01(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut assets: ResMut<Dim01Assets>,
     mut run: ResMut<Dim01Run>,
+    actions: Option<Res<PlayerActions>>,
 ) {
     *run = Dim01Run::default();
     commands.insert_resource(CombatScore::default());
+    let intro_script = load_intro_dialogue();
+    let dialogue_state = match actions.as_deref() {
+        Some(actions) => DialogueState::new_with_actions(intro_script, actions),
+        None => DialogueState::new(intro_script),
+    };
+    let initial_panel = format_dialogue_panel(&dialogue_state);
+    commands.insert_resource(dialogue_state);
+    commands.spawn((
+        Name::new("dim_01_dialogue_box"),
+        Dim01DialogueBox,
+        Node {
+            position_type: PositionType::Absolute,
+            bottom: px(24),
+            left: px(32),
+            right: px(32),
+            padding: UiRect::all(px(14)),
+            ..default()
+        },
+        BackgroundColor(Color::srgba(0.05, 0.04, 0.10, 0.85)),
+        Text::new(initial_panel),
+        TextFont {
+            font_size: 20.0.into(),
+            ..default()
+        },
+        TextColor(Color::srgb(0.95, 0.92, 0.84)),
+        DespawnOnExit(InGameState::Dimension),
+    ));
     assets.meteor_mesh = Some(meshes.add(Sphere::new(METEOR_RADIUS)));
     assets.meteor_material = Some(materials.add(StandardMaterial {
         base_color: Color::srgb(0.85, 0.25, 0.30),
@@ -256,6 +322,37 @@ fn dim01_shoot_sfx(actions: Res<PlayerActions>, mut sfx: MessageWriter<scar_audi
     }
 }
 
+/// Sincroniza el panel del diálogo de introducción y lo retira al terminar.
+fn dim01_sync_dialogue(
+    mut commands: Commands,
+    mut run: ResMut<Dim01Run>,
+    state: Option<Res<DialogueState>>,
+    mut finished: MessageReader<DialogueFinished>,
+    mut boxes: Query<(Entity, &mut Text), With<Dim01DialogueBox>>,
+) {
+    let mut completed_intro = false;
+    for event in finished.read() {
+        if event.id == INTRO_DIALOGUE_ID {
+            completed_intro = true;
+        }
+    }
+    if completed_intro {
+        run.intro_finished = true;
+        for (entity, _) in &boxes {
+            commands.entity(entity).despawn();
+        }
+        return;
+    }
+    if let Some(state) = state
+        && state.is_changed()
+    {
+        let panel_text = format_dialogue_panel(&state);
+        for (_, mut text) in &mut boxes {
+            **text = panel_text.clone();
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -345,6 +442,92 @@ mod tests {
         assert!(
             app.world().get_entity(meteor).is_err(),
             "el meteoro golpeado debe despawnearse"
+        );
+    }
+
+    #[test]
+    fn shipped_dim01_intro_ron_parses_and_has_three_lines() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("assets")
+            .join("dialogue")
+            .join(INTRO_DIALOGUE_FILE);
+        let script = DialogueScript::from_path(&path)
+            .expect("assets/dialogue/dim01_intro.ron debe existir y ser válido");
+        assert_eq!(script.id, INTRO_DIALOGUE_ID);
+        assert_eq!(script.lines.len(), 3);
+        assert_eq!(
+            script.lines[2].options.last().map(|opt| opt.label.as_str()),
+            Some("Continuar")
+        );
+    }
+
+    #[test]
+    fn intro_dialogue_runs_on_enter_supports_choice_and_emits_finished_once() {
+        let mut app = headless_app();
+        enter_dim01(&mut app);
+
+        assert!(app.world().get_resource::<DialogueState>().is_some());
+        assert_eq!(app.world().resource::<DialogueState>().current_line, 0);
+        assert!(!app.world().resource::<Dim01Run>().intro_finished);
+        assert_eq!(
+            app.world_mut()
+                .query_filtered::<Entity, With<Dim01DialogueBox>>()
+                .iter(app.world())
+                .count(),
+            1
+        );
+
+        let tap = |app: &mut App, action: PlayerAction| {
+            app.world_mut()
+                .resource_mut::<PlayerActions>()
+                .set(action, true);
+            app.update();
+            app.world_mut()
+                .resource_mut::<PlayerActions>()
+                .set(action, false);
+            app.update();
+        };
+
+        // Línea 0 -> Línea 1 (con opciones).
+        tap(&mut app, PlayerAction::Interact);
+        assert_eq!(app.world().resource::<DialogueState>().current_line, 1);
+
+        // Elegir segunda opción con MoveBack y confirmar -> Línea 2 ("Continuar").
+        tap(&mut app, PlayerAction::MoveBack);
+        assert_eq!(app.world().resource::<DialogueState>().selected_option, 1);
+        tap(&mut app, PlayerAction::Interact);
+        assert_eq!(app.world().resource::<DialogueState>().current_line, 2);
+        assert_eq!(
+            app.world().resource::<DialogueState>().chosen_options,
+            vec![(1, 1)]
+        );
+
+        // Confirmar "Continuar" finaliza el diálogo y despawnea la caja.
+        tap(&mut app, PlayerAction::Interact);
+        assert!(app.world().resource::<DialogueState>().is_finished());
+        assert!(app.world().resource::<Dim01Run>().intro_finished);
+        assert_eq!(
+            app.world_mut()
+                .query_filtered::<Entity, With<Dim01DialogueBox>>()
+                .iter(app.world())
+                .count(),
+            0
+        );
+
+        // Pulsaciones posteriores no re-emiten DialogueFinished.
+        tap(&mut app, PlayerAction::Interact);
+        let events: Vec<DialogueFinished> = {
+            let mut reader = app.world_mut().resource_mut::<Messages<DialogueFinished>>();
+            reader.drain().collect()
+        };
+        assert_eq!(
+            events,
+            vec![DialogueFinished {
+                id: INTRO_DIALOGUE_ID.to_string()
+            }]
         );
     }
 }
