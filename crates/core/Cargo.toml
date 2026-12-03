@@ -7,7 +7,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-bevy = { workspace = true, features = ["bevy_state", "bevy_asset", "bevy_mesh", "keyboard"] }
+bevy = { workspace = true, features = ["bevy_state", "bevy_asset", "bevy_mesh", "keyboard", "gamepad"] }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 ron = { workspace = true }

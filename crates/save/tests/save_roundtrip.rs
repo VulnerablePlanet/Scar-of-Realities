@@ -253,3 +253,47 @@ fn empty_save_dir_leaves_current_save_none_until_saved() {
 
     std::fs::remove_dir_all(dir).ok();
 }
+
+#[test]
+fn save_directory_depends_on_platform() {
+    use scar_save::platform_save_directory;
+    use std::path::PathBuf;
+
+    let home = Some(PathBuf::from("/home/player"));
+    let appdata = Some(PathBuf::from(r"C:\Users\player\AppData\Roaming"));
+    let xdg = Some(PathBuf::from("/home/player/.local/share"));
+
+    // Windows usa APPDATA.
+    assert_eq!(
+        platform_save_directory("windows", home.clone(), appdata, xdg.clone(), None),
+        PathBuf::from(r"C:\Users\player\AppData\Roaming").join("ScarOfRealities/saves")
+    );
+    // macOS e iOS comparten Library/Application Support.
+    for os in ["macos", "ios"] {
+        assert_eq!(
+            platform_save_directory(os, home.clone(), None, None, None),
+            PathBuf::from("/home/player/Library/Application Support/ScarOfRealities/saves")
+        );
+    }
+    // Linux respeta XDG.
+    assert_eq!(
+        platform_save_directory("linux", home.clone(), None, xdg, None),
+        PathBuf::from("/home/player/.local/share/ScarOfRealities/saves")
+    );
+    // Android: el directorio inyectado por la app manda.
+    assert_eq!(
+        platform_save_directory(
+            "android",
+            home,
+            None,
+            None,
+            Some(PathBuf::from("/data/user/0/com.scar/files"))
+        ),
+        PathBuf::from("/data/user/0/com.scar/files/saves")
+    );
+    // Sin variables de entorno no se inventa una ruta absoluta.
+    assert_eq!(
+        platform_save_directory("linux", None, None, None, None),
+        PathBuf::from("./ScarOfRealities/saves")
+    );
+}

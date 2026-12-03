@@ -4,6 +4,8 @@
 //! por defecto vive en [`KeyboardActionPlugin`] y es temporal: cuando se integre
 //! `bevy_enhanced_input` (ADR 0005) solo cambia este plugin, no los consumidores.
 
+use bevy::input::ButtonInput;
+use bevy::input::gamepad::GamepadButton;
 use bevy::prelude::*;
 
 /// Acción lógica del jugador.
@@ -79,13 +81,13 @@ impl PlayerActions {
     }
 }
 
-/// Mapeo de teclado por defecto (temporal hasta `bevy_enhanced_input`).
+/// Mapeo de teclado y mando por defecto (temporal hasta `bevy_enhanced_input`).
 pub struct KeyboardActionPlugin;
 
 impl Plugin for KeyboardActionPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<PlayerActions>()
-            .add_systems(PreUpdate, update_actions_from_keyboard);
+            .add_systems(PreUpdate, update_actions);
     }
 }
 
@@ -106,14 +108,51 @@ pub fn default_binding(action: PlayerAction) -> &'static [KeyCode] {
     }
 }
 
-fn update_actions_from_keyboard(
+/// Botones de mando por acción (Xbox: A/B/X/Y; D-pad para movimiento).
+pub fn default_gamepad_binding(action: PlayerAction) -> &'static [GamepadButton] {
+    match action {
+        PlayerAction::MoveForward => &[GamepadButton::DPadUp],
+        PlayerAction::MoveBack => &[GamepadButton::DPadDown],
+        PlayerAction::MoveLeft => &[GamepadButton::DPadLeft],
+        PlayerAction::MoveRight => &[GamepadButton::DPadRight],
+        PlayerAction::TurnLeft => &[GamepadButton::LeftTrigger],
+        PlayerAction::TurnRight => &[GamepadButton::RightTrigger],
+        PlayerAction::Shoot => &[GamepadButton::West],
+        PlayerAction::Interact => &[GamepadButton::South],
+        PlayerAction::Boost => &[GamepadButton::East],
+        PlayerAction::Pause => &[GamepadButton::Start],
+    }
+}
+
+/// Calcula si una acción está pulsada combinando teclado y mando.
+///
+/// Se fusiona en un único sistema: dos sistemas separados se sobrescribirían
+/// entre sí y el último en ejecutarse ganaría.
+pub fn is_action_pressed(
+    action: PlayerAction,
+    keyboard: Option<&ButtonInput<KeyCode>>,
+    gamepad: Option<&ButtonInput<GamepadButton>>,
+) -> bool {
+    let by_keyboard = keyboard.is_some_and(|keyboard| {
+        default_binding(action)
+            .iter()
+            .any(|key| keyboard.pressed(*key))
+    });
+    let by_gamepad = gamepad.is_some_and(|gamepad| {
+        default_gamepad_binding(action)
+            .iter()
+            .any(|button| gamepad.pressed(*button))
+    });
+    by_keyboard || by_gamepad
+}
+
+fn update_actions(
     keyboard: Res<ButtonInput<KeyCode>>,
+    gamepad: Option<Res<ButtonInput<GamepadButton>>>,
     mut actions: ResMut<PlayerActions>,
 ) {
     for action in PlayerAction::ALL {
-        let pressed = default_binding(action)
-            .iter()
-            .any(|key| keyboard.pressed(*key));
+        let pressed = is_action_pressed(action, Some(&keyboard), gamepad.as_deref());
         actions.set(action, pressed);
     }
 }
@@ -146,5 +185,52 @@ mod tests {
             actions.axis(PlayerAction::MoveRight, PlayerAction::MoveLeft),
             0.0
         );
+    }
+
+    #[test]
+    fn gamepad_button_presses_action() {
+        let mut gamepad = ButtonInput::<GamepadButton>::default();
+        gamepad.press(GamepadButton::South);
+        assert!(is_action_pressed(
+            PlayerAction::Interact,
+            None,
+            Some(&gamepad)
+        ));
+        assert!(!is_action_pressed(
+            PlayerAction::Shoot,
+            None,
+            Some(&gamepad)
+        ));
+    }
+
+    #[test]
+    fn keyboard_and_gamepad_are_merged() {
+        let mut keyboard = ButtonInput::<KeyCode>::default();
+        keyboard.press(KeyCode::Space);
+        let mut gamepad = ButtonInput::<GamepadButton>::default();
+        gamepad.press(GamepadButton::South);
+
+        // El mando no anula al teclado: cada acción mira ambos.
+        assert!(is_action_pressed(
+            PlayerAction::Shoot,
+            Some(&keyboard),
+            Some(&gamepad)
+        ));
+        assert!(is_action_pressed(
+            PlayerAction::Interact,
+            Some(&keyboard),
+            Some(&gamepad)
+        ));
+    }
+
+    #[test]
+    fn works_without_gamepad_resource() {
+        let mut keyboard = ButtonInput::<KeyCode>::default();
+        keyboard.press(KeyCode::KeyW);
+        assert!(is_action_pressed(
+            PlayerAction::MoveForward,
+            Some(&keyboard),
+            None
+        ));
     }
 }

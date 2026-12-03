@@ -106,19 +106,38 @@ impl Default for SaveSettings {
 }
 
 /// Directorio de saves por SO (junto al ejecutable si no hay carpeta de usuario).
+///
+/// En móvil las rutas son distintas: iOS vive en un sandbox con `HOME` válido
+/// (`Library/Application Support`), y Android no garantiza `HOME`: la entrada
+/// de la app debe inyectar `SCAR_DATA_DIR`. Sin ella se usa el directorio actual.
 pub fn default_save_directory() -> PathBuf {
-    #[cfg(target_os = "windows")]
-    let base = std::env::var_os("APPDATA").map(PathBuf::from);
-    #[cfg(target_os = "macos")]
-    let base = std::env::var_os("HOME")
-        .map(|home| PathBuf::from(home).join("Library/Application Support"));
-    #[cfg(all(unix, not(target_os = "macos")))]
-    let base = std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share")));
-    #[cfg(not(any(target_os = "windows", target_os = "macos", unix)))]
-    let base: Option<PathBuf> = None;
+    platform_save_directory(
+        std::env::consts::OS,
+        std::env::var_os("HOME").map(PathBuf::from),
+        std::env::var_os("APPDATA").map(PathBuf::from),
+        std::env::var_os("XDG_DATA_HOME").map(PathBuf::from),
+        std::env::var_os("SCAR_DATA_DIR").map(PathBuf::from),
+    )
+}
 
+/// Cálculo puro del directorio por plataforma (testeable en cualquier SO).
+pub fn platform_save_directory(
+    os: &str,
+    home: Option<PathBuf>,
+    appdata: Option<PathBuf>,
+    xdg_data_home: Option<PathBuf>,
+    data_dir_override: Option<PathBuf>,
+) -> PathBuf {
+    // Móvil y cualquier plataforma con directorio inyectado mandan.
+    if let Some(dir) = data_dir_override {
+        return dir.join("saves");
+    }
+    let base = match os {
+        "windows" => appdata,
+        "macos" | "ios" => home.map(|home| home.join("Library/Application Support")),
+        "android" => home, // último recurso: el sandbox de la app
+        _ => xdg_data_home.or_else(|| home.map(|home| home.join(".local/share"))),
+    };
     base.unwrap_or_else(|| PathBuf::from("."))
         .join("ScarOfRealities")
         .join("saves")
