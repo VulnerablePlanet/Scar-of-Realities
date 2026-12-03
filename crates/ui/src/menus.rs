@@ -7,6 +7,7 @@
 //! - La pausa congela el tiempo virtual (`Time<Virtual>`); volver al menú
 //!   lo despausa explícitamente y restablece `PauseState::Running`.
 
+use crate::settings::{MenuAudioSettings, SettingsLatch, SettingsScreen, SettingsSelection};
 use bevy::app::AppExit;
 use bevy::prelude::*;
 use bevy::state::state_scoped::DespawnOnExit;
@@ -17,6 +18,8 @@ use scar_core::states::{AppState, InGameState};
 const BIT_UP: u8 = 1 << 0;
 const BIT_DOWN: u8 = 1 << 1;
 const BIT_CONFIRM: u8 = 1 << 2;
+const BIT_LEFT: u8 = 1 << 3;
+const BIT_RIGHT: u8 = 1 << 4;
 
 const COLOR_TITLE: Color = Color::srgb(0.95, 0.90, 0.72);
 const COLOR_TEXT_SELECTED: Color = Color::srgb(1.0, 0.92, 0.45);
@@ -135,18 +138,18 @@ struct PauseMenuOptionText {
 }
 
 #[derive(Debug, Default, Clone, Copy)]
-struct InputLatch {
+pub(crate) struct InputLatch {
     prev_mask: u8,
 }
 
 impl InputLatch {
-    fn from_actions(actions: &PlayerActions) -> Self {
+    pub(crate) fn from_actions(actions: &PlayerActions) -> Self {
         Self {
             prev_mask: current_action_mask(actions),
         }
     }
 
-    fn poll_edges(&mut self, actions: &PlayerActions) -> MenuNavInput {
+    pub(crate) fn poll_edges(&mut self, actions: &PlayerActions) -> MenuNavInput {
         let current = current_action_mask(actions);
         let rising = current & !self.prev_mask;
         self.prev_mask = current;
@@ -154,15 +157,19 @@ impl InputLatch {
             up: rising & BIT_UP != 0,
             down: rising & BIT_DOWN != 0,
             confirm: rising & BIT_CONFIRM != 0,
+            left: rising & BIT_LEFT != 0,
+            right: rising & BIT_RIGHT != 0,
         }
     }
 }
 
 #[derive(Debug, Clone, Copy)]
-struct MenuNavInput {
-    up: bool,
-    down: bool,
-    confirm: bool,
+pub(crate) struct MenuNavInput {
+    pub(crate) up: bool,
+    pub(crate) down: bool,
+    pub(crate) confirm: bool,
+    pub(crate) left: bool,
+    pub(crate) right: bool,
 }
 
 fn current_action_mask(actions: &PlayerActions) -> u8 {
@@ -176,10 +183,16 @@ fn current_action_mask(actions: &PlayerActions) -> u8 {
     if actions.pressed(PlayerAction::Interact) {
         mask |= BIT_CONFIRM;
     }
+    if actions.pressed(PlayerAction::MoveLeft) {
+        mask |= BIT_LEFT;
+    }
+    if actions.pressed(PlayerAction::MoveRight) {
+        mask |= BIT_RIGHT;
+    }
     mask
 }
 
-fn step_index(index: &mut usize, len: usize, delta: isize) {
+pub(crate) fn step_index(index: &mut usize, len: usize, delta: isize) {
     if len == 0 {
         *index = 0;
         return;
@@ -195,6 +208,11 @@ impl Plugin for MenusPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<SaveAvailable>()
             .init_state::<PauseState>()
+            .init_state::<SettingsScreen>()
+            .init_resource::<SettingsSelection>()
+            .init_resource::<MenuAudioSettings>()
+            .init_resource::<SettingsLatch>()
+            .add_message::<scar_core::messages::AudioSettingsChanged>()
             .init_resource::<MainMenuSelection>()
             .init_resource::<PauseMenuSelection>()
             .init_resource::<MenuSaveStatus>()
@@ -216,7 +234,21 @@ impl Plugin for MenusPlugin {
                 )
                     .chain()
                     .after(receive_save_available)
-                    .run_if(in_state(AppState::Menu)),
+                    .run_if(in_state(AppState::Menu))
+                    .run_if(in_state(SettingsScreen::Closed)),
+            )
+            .add_systems(
+                OnEnter(SettingsScreen::Open),
+                crate::settings::spawn_settings_screen,
+            )
+            .add_systems(
+                Update,
+                (
+                    crate::settings::handle_settings_input,
+                    crate::settings::render_settings,
+                )
+                    .chain()
+                    .run_if(in_state(SettingsScreen::Open)),
             )
             .add_systems(Update, toggle_pause.run_if(in_state(AppState::InGame)))
             .add_systems(OnEnter(PauseState::Paused), (pause_time, spawn_pause_menu))
@@ -451,7 +483,9 @@ struct MainMenuInputParams<'w, 's> {
     pending_click: ResMut<'w, PendingMainClick>,
     next_app: ResMut<'w, NextState<AppState>>,
     next_ingame: ResMut<'w, NextState<InGameState>>,
-    notice: Query<'w, 's, &'static mut Text, With<MainMenuNoticeText>>,
+    next_settings: ResMut<'w, NextState<SettingsScreen>>,
+    #[allow(dead_code)]
+    _marker: std::marker::PhantomData<&'s ()>,
     app_exit: MessageWriter<'w, AppExit>,
 }
 
@@ -488,9 +522,7 @@ fn handle_main_menu_input(mut params: MainMenuInputParams) {
             params.next_ingame.set(InGameState::Hub);
         }
         MainMenuOption::Settings => {
-            if let Ok(mut text) = params.notice.single_mut() {
-                **text = "Ajustes disponibles próximamente".to_string();
-            }
+            params.next_settings.set(SettingsScreen::Open);
         }
         MainMenuOption::Quit => {
             params.app_exit.write(AppExit::Success);

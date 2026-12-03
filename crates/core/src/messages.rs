@@ -49,6 +49,19 @@ pub enum EchoId {
     Glide,
 }
 
+/// El jugador cambió los ajustes de audio desde la UI.
+///
+/// La UI no conoce el crate de audio: emite este mensaje y `scar_audio` lo
+/// aplica a sus canales.
+#[derive(Message, Debug, Clone, Copy, PartialEq)]
+pub struct AudioSettingsChanged {
+    /// Volumen de música 0..1.
+    pub music_volume: f32,
+    /// Volumen de efectos 0..1.
+    pub sfx_volume: f32,
+    pub muted: bool,
+}
+
 /// Modificadores genéricos que las dimensiones leen; nunca por nombre de Eco.
 #[derive(Resource, Debug, Default, Clone)]
 pub struct PlayerModifiers {

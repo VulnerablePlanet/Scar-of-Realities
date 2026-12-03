@@ -7,6 +7,7 @@
 //! - La tipografÃ­a usa la fuente por defecto de Bevy (`default_font`).
 
 pub mod menus;
+pub mod settings;
 
 use bevy::prelude::*;
 use bevy::state::state_scoped::DespawnOnExit;

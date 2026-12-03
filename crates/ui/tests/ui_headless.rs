@@ -8,6 +8,7 @@ use scar_core::messages::{DimensionCompleted, DockPrompt, EchoUnlocked, SaveAvai
 use scar_core::states::{AppState, CurrentDimension, InGameState};
 use scar_ui::UiPlugin;
 use scar_ui::menus::{MainMenuOption, MainMenuSelection, PauseMenuOption, PauseState};
+use scar_ui::settings::{MenuAudioSettings, SettingsScreen};
 use std::time::Duration;
 
 fn headless_app() -> App {
@@ -174,7 +175,7 @@ fn main_menu_play_enters_in_game_hub() {
 }
 
 #[test]
-fn main_menu_settings_placeholder_stays_in_menu() {
+fn main_menu_settings_opens_settings_screen() {
     let mut app = headless_app();
     goto(&mut app, AppState::Menu);
 
@@ -184,15 +185,45 @@ fn main_menu_settings_placeholder_stays_in_menu() {
 
     assert_eq!(
         *app.world().resource::<State<AppState>>().get(),
-        AppState::Menu
+        AppState::Menu,
+        "los ajustes son un overlay del menú"
     );
-    let mut notices = app.world_mut().query::<(&Name, &Text)>();
-    let notice_text = notices
-        .iter(app.world())
-        .find(|(name, _)| name.as_str() == "main_menu_notice")
-        .map(|(_, text)| text.0.clone())
-        .expect("existe el nodo de aviso de ajustes");
-    assert!(!notice_text.is_empty());
+    assert_eq!(
+        *app.world().resource::<State<SettingsScreen>>().get(),
+        SettingsScreen::Open
+    );
+    assert_eq!(count_named(&mut app, "settings_screen"), 1);
+
+    // Esc cierra y el menú principal sigue ahí.
+    tap_action(&mut app, PlayerAction::Pause);
+    assert_eq!(
+        *app.world().resource::<State<SettingsScreen>>().get(),
+        SettingsScreen::Closed
+    );
+    assert_eq!(count_named(&mut app, "settings_screen"), 0);
+    assert_eq!(count_named(&mut app, "main_menu"), 1);
+}
+
+#[test]
+fn settings_right_arrow_emits_audio_change() {
+    let mut app = headless_app();
+    goto(&mut app, AppState::Menu);
+    tap_action(&mut app, PlayerAction::MoveBack);
+    tap_action(&mut app, PlayerAction::Interact);
+    assert_eq!(
+        *app.world().resource::<State<SettingsScreen>>().get(),
+        SettingsScreen::Open
+    );
+
+    let before = app.world().resource::<MenuAudioSettings>().music_volume;
+    tap_action(&mut app, PlayerAction::MoveRight);
+    let after = app.world().resource::<MenuAudioSettings>().music_volume;
+    assert!(after > before, "la flecha derecha sube el volumen");
+
+    let messages = app
+        .world()
+        .resource::<Messages<scar_core::messages::AudioSettingsChanged>>();
+    assert!(!messages.is_empty(), "la UI avisa al audio por mensaje");
 }
 
 #[test]

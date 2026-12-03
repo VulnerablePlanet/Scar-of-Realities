@@ -151,12 +151,14 @@ impl Plugin for AudioPlugin {
             .add_message::<MusicRequest>()
             .add_message::<StopMusic>()
             .add_message::<SfxRequest>()
+            .add_message::<scar_core::messages::AudioSettingsChanged>()
             .add_systems(
                 Update,
                 (
                     handle_music_requests,
                     handle_sfx_requests,
                     update_song_clock,
+                    apply_settings_changes,
                 )
                     .run_if(in_state(AppState::InGame)),
             );
@@ -226,6 +228,27 @@ fn update_song_clock(sinks: Query<&AudioSink, With<MusicPlayer>>, mut clock: Res
     clock.position = sink.position().as_secs_f32();
     // Pausado no avanza: no es una posición válida para puntuar.
     clock.running = !sink.is_paused();
+}
+
+/// Aplica los cambios de ajustes que llegan de la UI.
+///
+/// También actualiza el volumen de la música ya sonando: sin esto el cambio
+/// solo se notaría en la siguiente canción.
+fn apply_settings_changes(
+    mut changed: MessageReader<scar_core::messages::AudioSettingsChanged>,
+    mut settings: ResMut<AudioSettings>,
+    mut music: Query<&mut AudioSink, With<MusicPlayer>>,
+) {
+    let Some(latest) = changed.read().last() else {
+        return;
+    };
+    settings.music_volume = latest.music_volume.clamp(0.0, 1.0);
+    settings.sfx_volume = latest.sfx_volume.clamp(0.0, 1.0);
+    settings.muted = latest.muted;
+    let volume = settings.music();
+    for mut sink in &mut music {
+        sink.set_volume(volume);
+    }
 }
 
 #[cfg(test)]
