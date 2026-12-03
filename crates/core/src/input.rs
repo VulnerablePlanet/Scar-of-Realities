@@ -6,7 +6,9 @@
 
 use bevy::input::ButtonInput;
 use bevy::input::gamepad::GamepadButton;
+use bevy::input::touch::Touches;
 use bevy::prelude::*;
+use bevy::window::Window;
 
 /// Acción lógica del jugador.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -87,7 +89,8 @@ pub struct KeyboardActionPlugin;
 impl Plugin for KeyboardActionPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<PlayerActions>()
-            .add_systems(PreUpdate, update_actions);
+            .init_resource::<TouchActions>()
+            .add_systems(PreUpdate, (update_touch_actions, update_actions).chain());
     }
 }
 
@@ -146,13 +149,110 @@ pub fn is_action_pressed(
     by_keyboard || by_gamepad
 }
 
+/// Radio del joystick táctil virtual, en píxeles lógicos.
+pub const TOUCH_RADIUS: f32 = 120.0;
+/// Zona muerta del joystick táctil (fracción del radio).
+pub const TOUCH_DEADZONE: f32 = 18.0;
+
+/// Mitad de la pantalla que ocupa cada control táctil.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TouchRegion {
+    /// Mitad izquierda: joystick de movimiento.
+    Movement,
+    /// Mitad derecha: botones de acción.
+    Action,
+}
+
+/// Divide la pantalla en dos: movimiento a la izquierda, acciones a la derecha.
+pub fn touch_region(position: Vec2, screen: Vec2) -> TouchRegion {
+    if position.x < screen.x * 0.5 {
+        TouchRegion::Movement
+    } else {
+        TouchRegion::Action
+    }
+}
+
+/// Dirección del joystick táctil: vector de longitud 0..1.
+///
+/// Dentro de la zona muerta no hay dirección; al llegar al radio la magnitud es
+/// 1. Se normaliza el desplazamiento, no la posición del dedo.
+pub fn joystick_direction(delta: Vec2, radius: f32, deadzone: f32) -> Vec2 {
+    let length = delta.length();
+    if radius <= deadzone || length <= deadzone {
+        return Vec2::ZERO;
+    }
+    let magnitude = ((length - deadzone) / (radius - deadzone)).clamp(0.0, 1.0);
+    delta.normalize_or_zero() * magnitude
+}
+
+/// Acciones originadas por la pantalla táctil (móvil).
+///
+/// Es una fuente más de [`PlayerActions`]: el gameplay sigue leyendo las mismas
+/// acciones sin saber si vienen de teclado, mando o dedo.
+#[derive(Resource, Debug, Default)]
+pub struct TouchActions {
+    held: u16,
+}
+
+impl TouchActions {
+    fn bit(action: PlayerAction) -> u16 {
+        1 << (action as u16)
+    }
+
+    pub fn set(&mut self, action: PlayerAction, pressed: bool) {
+        let bit = Self::bit(action);
+        if pressed {
+            self.held |= bit;
+        } else {
+            self.held &= !bit;
+        }
+    }
+
+    pub fn pressed(&self, action: PlayerAction) -> bool {
+        self.held & Self::bit(action) != 0
+    }
+}
+
+/// Traduce los toques de la pantalla a acciones de jugador.
+fn update_touch_actions(
+    touches: Option<Res<Touches>>,
+    windows: Query<&Window>,
+    mut touch: ResMut<TouchActions>,
+) {
+    touch.held = 0;
+    let Some(touches) = touches else {
+        return;
+    };
+    let Ok(window) = windows.single() else {
+        return;
+    };
+    let screen = Vec2::new(window.width(), window.height());
+    for input in touches.iter() {
+        match touch_region(input.position(), screen) {
+            TouchRegion::Movement => {
+                let delta = input.position() - input.start_position();
+                let direction = joystick_direction(delta, TOUCH_RADIUS, TOUCH_DEADZONE);
+                touch.set(PlayerAction::MoveRight, direction.x > 0.3);
+                touch.set(PlayerAction::MoveLeft, direction.x < -0.3);
+                touch.set(PlayerAction::MoveForward, direction.y < -0.3);
+                touch.set(PlayerAction::MoveBack, direction.y > 0.3);
+            }
+            TouchRegion::Action => {
+                touch.set(PlayerAction::Shoot, true);
+            }
+        }
+    }
+}
+
 fn update_actions(
     keyboard: Res<ButtonInput<KeyCode>>,
     gamepad: Option<Res<ButtonInput<GamepadButton>>>,
+    touch: Res<TouchActions>,
     mut actions: ResMut<PlayerActions>,
 ) {
     for action in PlayerAction::ALL {
-        let pressed = is_action_pressed(action, Some(&keyboard), gamepad.as_deref());
+        let pressed =
+            is_action_pressed(action, Some(&keyboard), gamepad.as_deref()) || touch.pressed(action);
         actions.set(action, pressed);
     }
 }
@@ -232,5 +332,55 @@ mod tests {
             Some(&keyboard),
             None
         ));
+    }
+
+    #[test]
+    fn touch_region_splits_the_screen_in_half() {
+        let screen = Vec2::new(1000.0, 500.0);
+        assert_eq!(
+            touch_region(Vec2::new(100.0, 250.0), screen),
+            TouchRegion::Movement
+        );
+        assert_eq!(
+            touch_region(Vec2::new(900.0, 250.0), screen),
+            TouchRegion::Action
+        );
+        // Justo en el centro cuenta como acción (mitad derecha).
+        assert_eq!(
+            touch_region(Vec2::new(500.0, 250.0), screen),
+            TouchRegion::Action
+        );
+    }
+
+    #[test]
+    fn joystick_respects_deadzone_and_saturates() {
+        let radius = 120.0;
+        let deadzone = 20.0;
+        // Dentro de la zona muerta no hay dirección.
+        assert_eq!(
+            joystick_direction(Vec2::new(5.0, 0.0), radius, deadzone),
+            Vec2::ZERO
+        );
+        // En el radio máximo la magnitud es 1 y se conserva la dirección.
+        let full = joystick_direction(Vec2::new(0.0, -200.0), radius, deadzone);
+        assert!((full.length() - 1.0).abs() < 1.0e-5);
+        assert!(full.y < -0.99, "arriba es -y en pantalla: {full:?}");
+        // A mitad de recorrido, entre 0 y 1.
+        let half = joystick_direction(Vec2::new(70.0, 0.0), radius, deadzone);
+        assert!(half.x > 0.3 && half.x < 1.0, "{half:?}");
+        assert_eq!(half.y, 0.0);
+    }
+
+    #[test]
+    fn touch_actions_merge_with_other_sources() {
+        let mut touch = TouchActions::default();
+        touch.set(PlayerAction::Shoot, true);
+        assert!(touch.pressed(PlayerAction::Shoot));
+        touch.set(PlayerAction::Shoot, false);
+        assert!(!touch.pressed(PlayerAction::Shoot));
+        // No interfiere con otras acciones.
+        touch.set(PlayerAction::MoveLeft, true);
+        assert!(touch.pressed(PlayerAction::MoveLeft));
+        assert!(!touch.pressed(PlayerAction::MoveRight));
     }
 }
