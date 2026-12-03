@@ -6,15 +6,23 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+# El punto de entrada `#[bevy_main]` vive en `src/lib.rs`. Se mantiene el tipo
+# de crate por defecto (`lib`) hasta incorporar el empaquetado APK/IPA para no
+# forzar enlaces redundantes de `.so`/`.dll`/`.dylib` en `cargo test` ni duplicar
+# el enlazado ThinLTO de escritorio en `release.yml`.
+[lib]
+name = "scar_app"
+path = "src/lib.rs"
+
 [[bin]]
 name = "scar"
 path = "src/main.rs"
 
 [dependencies]
 bevy = { workspace = true, features = [
-    "3d", "ui", "audio", "bevy_winit", "x11", "wayland",
-    "png", "ktx2", "basis-universal", "vorbis", "file_watcher", "serialize",
-    "keyboard", "mouse", "gamepad", "default_font",
+    "3d", "ui", "audio", "bevy_winit",
+    "png", "ktx2", "basis-universal", "vorbis", "serialize",
+    "keyboard", "mouse", "gamepad", "touch", "default_font",
 ] }
 scar_core = { workspace = true }
 scar_hub = { workspace = true }
@@ -33,6 +41,19 @@ scar_dim_07 = { workspace = true }
 scar_dim_08 = { workspace = true }
 scar_dim_09 = { workspace = true }
 scar_dim_10 = { workspace = true }
+
+# En escritorio se mantienen explícitos X11/Wayland y la vigilancia de archivos;
+# en Android e iOS los assets viajan empacados y no aplica hot-reload de disco.
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+bevy = { workspace = true, features = ["x11", "wayland", "file_watcher"] }
+
+# `android-activity` exige elegir exactamente entre `native-activity` y
+# `game-activity` en Android (de lo contrario falla con `compile_error!`).
+# Se usa `android-native-activity` porque no requiere subclase Java/Kotlin
+# `GameActivity`, no compila pegamento C++ adicional del AGDK y conserva
+# `Cargo.lock` sin cambios bajo `--locked`.
+[target.'cfg(target_os = "android")'.dependencies]
+bevy = { workspace = true, features = ["android-native-activity"] }
 
 [features]
 default = []
