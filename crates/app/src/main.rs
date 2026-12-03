@@ -1,12 +1,5 @@
-//! Binario delgado: compone plugins, no contiene lógica de juego.
-
-use bevy::prelude::*;
-use scar_app::boot::BootPlugin;
-use scar_app::plugins::ScarPlugins;
+//! Binario delgado de escritorio: delega en `scar_app::main` (donde vive `#[bevy_main]`).
 
 fn main() {
-    App::new()
-        .add_plugins(ScarPlugins)
-        .add_plugins(BootPlugin)
-        .run();
+    scar_app::main();
 }

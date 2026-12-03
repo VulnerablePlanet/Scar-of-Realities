@@ -74,3 +74,80 @@ jobs:
       - name: Check del binario
         # La compilación completa con `--profile dist` queda reservada para release.yml en tags `v*`.
         run: cargo check -p scar_app --locked
+
+  build-android:
+    name: build android (aarch64-linux-android)
+    needs: quality
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configurar Java (requerido por sdkmanager)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Configurar Android NDK r27
+        # Reutiliza NDK r27 preinstalado en ubuntu-latest si existe; si no, lo instala
+        # con sdkmanager. API 26 alinea Clang con `ndk` (`api-level-26`) usado por `cpal`.
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          NDK_VERSION="27.2.12479018"
+          EXISTING_R27=$(find "$SDK_ROOT/ndk" -maxdepth 1 -mindepth 1 -type d -name '27.*' 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -n "$EXISTING_R27" ]; then
+            NDK_HOME="$EXISTING_R27"
+          else
+            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+            yes | "$SDKMANAGER" --licenses > /dev/null || true
+            "$SDKMANAGER" --install "ndk;$NDK_VERSION"
+            NDK_HOME="$SDK_ROOT/ndk/$NDK_VERSION"
+          fi
+          TOOLCHAIN_BIN="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          API_LEVEL=26
+          CC_BIN="$TOOLCHAIN_BIN/aarch64-linux-android${API_LEVEL}-clang"
+          CXX_BIN="$TOOLCHAIN_BIN/aarch64-linux-android${API_LEVEL}-clang++"
+          AR_BIN="$TOOLCHAIN_BIN/llvm-ar"
+          test -x "$CC_BIN"
+          test -x "$CXX_BIN"
+          test -x "$AR_BIN"
+          {
+            echo "ANDROID_HOME=$SDK_ROOT"
+            echo "ANDROID_NDK_HOME=$NDK_HOME"
+            echo "CC_aarch64_linux_android=$CC_BIN"
+            echo "CXX_aarch64_linux_android=$CXX_BIN"
+            echo "AR_aarch64_linux_android=$AR_BIN"
+            echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$CC_BIN"
+          } >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@1.98.0
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - name: Check de scar_app para Android
+        # Se ejecuta `cargo check` y no `cargo build` completo por dos motivos:
+        # 1) Evitar el coste de enlazado pesado en cada PR mientras se validan al 100 %
+        #    tipos, `cfg(target_os = "android")`, `#[bevy_main]` y scripts `build.rs` C/C++.
+        # 2) El APK/AAB ejecutable requiere proyecto Gradle/`cargo-ndk` y manifiesto Android
+        #    que aún no forman parte del repositorio.
+        run: cargo check -p scar_app --target aarch64-linux-android --locked
+
+  build-ios:
+    name: build ios (aarch64-apple-ios)
+    needs: quality
+    runs-on: macos-latest
+    env:
+      # Evita errores/avisos de deprecación de Xcode 16+ en `cc` (`basis-universal-sys`,
+      # `blake3`, `tracing-oslog`) y alinea el mínimo con Metal/UIKit/AVAudioSession.
+      IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verificar SDK de iOS (Xcode)
+        run: xcrun --sdk iphoneos --show-sdk-path
+      - uses: dtolnay/rust-toolchain@1.98.0
+        with:
+          targets: aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+      - name: Check de scar_app para iOS
+        # `cargo check` valida compilación cruzada contra el SDK `iphoneos` de Xcode sin
+        # disparar el enlazado completo en runners macOS de 7 GB RAM ni requerir
+        # certificados de firma de Apple Developer (solo necesarios al firmar `.app`/`.ipa`).
+        run: cargo check -p scar_app --target aarch64-apple-ios --locked
