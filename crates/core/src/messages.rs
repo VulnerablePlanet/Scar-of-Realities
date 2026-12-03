@@ -52,6 +52,43 @@ pub enum EchoId {
     Glide,
 }
 
+/// Calidad gráfica elegida por el jugador.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum GraphicsQuality {
+    Low,
+    #[default]
+    Medium,
+    High,
+}
+
+impl GraphicsQuality {
+    /// Siguiente nivel en ciclo (para el menú).
+    pub fn next(self) -> Self {
+        match self {
+            GraphicsQuality::Low => GraphicsQuality::Medium,
+            GraphicsQuality::Medium => GraphicsQuality::High,
+            GraphicsQuality::High => GraphicsQuality::Low,
+        }
+    }
+
+    /// Etiqueta visible en español.
+    pub fn label(self) -> &'static str {
+        match self {
+            GraphicsQuality::Low => "Baja",
+            GraphicsQuality::Medium => "Media",
+            GraphicsQuality::High => "Alta",
+        }
+    }
+}
+
+/// El jugador cambió la calidad gráfica desde la UI.
+///
+/// La UI no conoce `scar_art_style`: emite el mensaje y el estilo lo aplica.
+#[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GraphicsQualityChanged {
+    pub quality: GraphicsQuality,
+}
+
 /// El jugador cambió los ajustes de audio desde la UI.
 ///
 /// La UI no conoce el crate de audio: emite este mensaje y `scar_audio` lo

@@ -6,7 +6,7 @@
 use bevy::prelude::*;
 use bevy::state::state_scoped::DespawnOnExit;
 use scar_core::input::{PlayerAction, PlayerActions};
-use scar_core::messages::AudioSettingsChanged;
+use scar_core::messages::{AudioSettingsChanged, GraphicsQuality, GraphicsQualityChanged};
 
 use crate::menus::{InputLatch, step_index};
 
@@ -24,17 +24,25 @@ pub enum SettingsOption {
     Music,
     Sfx,
     Mute,
+    Graphics,
     Back,
 }
 
 impl SettingsOption {
-    pub const ALL: [Self; 4] = [Self::Music, Self::Sfx, Self::Mute, Self::Back];
+    pub const ALL: [Self; 5] = [
+        Self::Music,
+        Self::Sfx,
+        Self::Mute,
+        Self::Graphics,
+        Self::Back,
+    ];
 
     pub const fn label(self) -> &'static str {
         match self {
             SettingsOption::Music => "Música",
             SettingsOption::Sfx => "Efectos",
             SettingsOption::Mute => "Silenciar",
+            SettingsOption::Graphics => "Gráficos",
             SettingsOption::Back => "Volver",
         }
     }
@@ -46,6 +54,8 @@ pub struct MenuAudioSettings {
     pub music_volume: f32,
     pub sfx_volume: f32,
     pub muted: bool,
+    /// Calidad gráfica elegida (se aplica al entrar en la siguiente dimensión).
+    pub graphics: GraphicsQuality,
 }
 
 impl Default for MenuAudioSettings {
@@ -55,6 +65,7 @@ impl Default for MenuAudioSettings {
             music_volume: 0.6,
             sfx_volume: 0.8,
             muted: false,
+            graphics: GraphicsQuality::default(),
         }
     }
 }
@@ -72,6 +83,7 @@ impl MenuAudioSettings {
                     "No".to_string()
                 }
             }
+            SettingsOption::Graphics => self.graphics.label().to_string(),
             SettingsOption::Back => String::new(),
         }
     }
@@ -95,6 +107,15 @@ impl MenuAudioSettings {
             }
             SettingsOption::Mute => {
                 self.muted = !self.muted;
+                true
+            }
+            SettingsOption::Graphics => {
+                // Ciclo de tres niveles: cualquier paso avanza uno.
+                self.graphics = if step < 0.0 {
+                    self.graphics.next().next()
+                } else {
+                    self.graphics.next()
+                };
                 true
             }
             SettingsOption::Back => false,
@@ -143,6 +164,7 @@ pub fn handle_settings_input(
     mut settings: ResMut<MenuAudioSettings>,
     mut next_screen: ResMut<NextState<SettingsScreen>>,
     mut changed: MessageWriter<AudioSettingsChanged>,
+    mut graphics: MessageWriter<GraphicsQualityChanged>,
 ) {
     let nav = latch.0.poll_edges(&actions);
     if nav.up {
@@ -171,6 +193,10 @@ pub fn handle_settings_input(
     }
     if dirty {
         changed.write(settings.to_message());
+        // La calidad gráfica viaja en su propio mensaje: la UI no conoce el estilo.
+        graphics.write(GraphicsQualityChanged {
+            quality: settings.graphics,
+        });
     }
 }
 
@@ -312,6 +338,7 @@ mod tests {
             music_volume: 0.3,
             sfx_volume: 0.9,
             muted: true,
+            ..default()
         };
         let message = settings.to_message();
         assert_eq!(message.music_volume, 0.3);

@@ -24,6 +24,8 @@ fn headless_app() -> App {
         .add_message::<EchoUnlocked>()
         .add_message::<DockPrompt>()
         .add_message::<SaveAvailable>()
+        .add_message::<scar_core::messages::AudioSettingsChanged>()
+        .add_message::<scar_core::messages::GraphicsQualityChanged>()
         .init_state::<AppState>()
         .add_sub_state::<InGameState>()
         .add_sub_state::<CurrentDimension>()

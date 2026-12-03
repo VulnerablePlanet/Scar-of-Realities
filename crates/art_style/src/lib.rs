@@ -30,7 +30,54 @@ impl Plugin for ArtStylePlugin {
         app.init_resource::<ArtStyle>()
             .init_resource::<StyleQuality>()
             .init_resource::<ArtisticIntensity>()
+            .add_message::<scar_core::messages::GraphicsQualityChanged>()
+            .add_systems(Update, apply_graphics_quality)
             .add_plugins(MaterialPlugin::<StyleMaterial>::default());
+    }
+}
+
+/// Aplica la calidad elegida en el menú.
+///
+/// No hay que tocar materiales ya creados: las dimensiones leen `StyleQuality`
+/// al entrar, así que el cambio surte efecto en la siguiente dimensión.
+fn apply_graphics_quality(
+    mut changed: MessageReader<scar_core::messages::GraphicsQualityChanged>,
+    mut quality: ResMut<StyleQuality>,
+) {
+    let Some(latest) = changed.read().last() else {
+        return;
+    };
+    *quality = match latest.quality {
+        scar_core::messages::GraphicsQuality::Low => StyleQuality::Low,
+        scar_core::messages::GraphicsQuality::Medium => StyleQuality::Medium,
+        scar_core::messages::GraphicsQuality::High => StyleQuality::High,
+    };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use scar_core::messages::{GraphicsQuality, GraphicsQualityChanged};
+
+    #[test]
+    fn graphics_quality_message_updates_style_quality() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<StyleQuality>()
+            .add_message::<GraphicsQualityChanged>()
+            .add_systems(Update, apply_graphics_quality);
+
+        app.world_mut().write_message(GraphicsQualityChanged {
+            quality: GraphicsQuality::Low,
+        });
+        app.update();
+        assert_eq!(*app.world().resource::<StyleQuality>(), StyleQuality::Low);
+
+        app.world_mut().write_message(GraphicsQualityChanged {
+            quality: GraphicsQuality::High,
+        });
+        app.update();
+        assert_eq!(*app.world().resource::<StyleQuality>(), StyleQuality::High);
     }
 }
 
