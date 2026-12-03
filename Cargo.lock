@@ -5273,6 +5273,7 @@ dependencies = [
  "scar_audio",
  "scar_core",
  "scar_kit_combat",
+ "scar_kit_dialogue",
 ]
 
 [[package]]
@@ -5380,6 +5381,18 @@ version = "0.1.0"
 dependencies = [
  "bevy",
  "scar_core",
+]
+
+[[package]]
+name = "scar_kit_dialogue"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "ron",
+ "scar_core",
+ "serde",
+ "thiserror 2.0.21",
+ "tracing",
 ]
 
 [[package]]

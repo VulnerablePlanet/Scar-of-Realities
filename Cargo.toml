@@ -16,6 +16,7 @@ members = [
     "crates/kits/racing",
     "crates/kits/stealth",
     "crates/kits/rhythm",
+    "crates/kits/dialogue",
     "crates/dims/dim_01",
     "crates/dims/dim_02",
     "crates/dims/dim_03",
@@ -74,6 +75,7 @@ scar_kit_puzzle = { path = "crates/kits/puzzle" }
 scar_kit_racing = { path = "crates/kits/racing" }
 scar_kit_stealth = { path = "crates/kits/stealth" }
 scar_kit_rhythm = { path = "crates/kits/rhythm" }
+scar_kit_dialogue = { path = "crates/kits/dialogue" }
 scar_dim_01 = { path = "crates/dims/dim_01" }
 scar_dim_02 = { path = "crates/dims/dim_02" }
 scar_dim_03 = { path = "crates/dims/dim_03" }

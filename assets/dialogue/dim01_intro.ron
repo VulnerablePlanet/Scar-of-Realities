@@ -1,0 +1,25 @@
+(
+    id: "dim01_intro",
+    lines: [
+        (
+            speaker: "Eco del Prisma",
+            text: "La Cicatriz astilló este cielo en meteoros, navegante, pero ningún impacto borra el rumbo de quien vuelve a levantarse.",
+            options: [],
+        ),
+        (
+            speaker: "Navegante",
+            text: "Los fragmentos siguen cayendo sobre la arena. ¿Cómo cruzamos la tormenta sin quebrarnos?",
+            options: [
+                (label: "Resistir y abrir paso", next_line: None),
+                (label: "Aprender de cada golpe", next_line: None),
+            ],
+        ),
+        (
+            speaker: "Eco del Prisma",
+            text: "Caer aquí nunca es el final: cada cristal vencido templa tu impulso. Respira hondo y despeja diez fragmentos.",
+            options: [
+                (label: "Continuar", next_line: None),
+            ],
+        ),
+    ],
+)
