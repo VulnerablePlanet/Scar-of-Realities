@@ -1,14 +1,19 @@
 //! Tests de la UI headless: menú principal, HUD y pausa sin ventana ni GPU.
 
 use bevy::app::AppExit;
+use bevy::input::ButtonInput;
+use bevy::input::gamepad::GamepadButton;
 use bevy::prelude::*;
 use bevy::state::app::StatesPlugin;
-use scar_core::input::{PlayerAction, PlayerActions};
+use scar_core::input::{KeyBindings, KeyboardActionPlugin, PlayerAction, PlayerActions};
 use scar_core::messages::{DimensionCompleted, DockPrompt, EchoUnlocked, SaveAvailable};
 use scar_core::states::{AppState, CurrentDimension, InGameState};
 use scar_ui::UiPlugin;
 use scar_ui::menus::{MainMenuOption, MainMenuSelection, PauseMenuOption, PauseState};
-use scar_ui::settings::{MenuAudioSettings, SettingsScreen};
+use scar_ui::settings::{
+    MenuAudioSettings, RebindCaptureState, SettingsOption, SettingsScreen, SettingsSelection,
+    SettingsValueText,
+};
 use std::time::Duration;
 
 fn headless_app() -> App {
@@ -397,5 +402,229 @@ fn ending_screen_appears_once_and_returns_to_menu() {
     assert_eq!(
         *app.world().resource::<State<AppState>>().get(),
         AppState::Menu
+    );
+}
+
+fn headless_app_with_input() -> App {
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins)
+        .add_plugins(StatesPlugin)
+        .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+            Duration::from_secs_f32(1.0 / 60.0),
+        ))
+        .init_resource::<Time>()
+        .init_resource::<ButtonInput<KeyCode>>()
+        .init_resource::<ButtonInput<GamepadButton>>()
+        .add_plugins(KeyboardActionPlugin)
+        .add_message::<DimensionCompleted>()
+        .add_message::<EchoUnlocked>()
+        .add_message::<DockPrompt>()
+        .add_message::<SaveAvailable>()
+        .add_message::<scar_core::messages::AudioSettingsChanged>()
+        .add_message::<scar_core::messages::GraphicsQualityChanged>()
+        .add_message::<scar_core::messages::GameCompleted>()
+        .init_state::<AppState>()
+        .add_sub_state::<InGameState>()
+        .add_sub_state::<CurrentDimension>()
+        .add_plugins(UiPlugin);
+    app
+}
+
+fn tap_key(app: &mut App, key: KeyCode) {
+    {
+        let mut keyboard = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+        keyboard.clear();
+        keyboard.press(key);
+    }
+    app.update();
+    {
+        let mut keyboard = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+        keyboard.clear();
+        keyboard.release(key);
+    }
+    app.update();
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .clear();
+}
+
+fn tap_gamepad(app: &mut App, button: GamepadButton) {
+    {
+        let mut gamepad = app.world_mut().resource_mut::<ButtonInput<GamepadButton>>();
+        gamepad.clear();
+        gamepad.press(button);
+    }
+    app.update();
+    {
+        let mut gamepad = app.world_mut().resource_mut::<ButtonInput<GamepadButton>>();
+        gamepad.clear();
+        gamepad.release(button);
+    }
+    app.update();
+    app.world_mut()
+        .resource_mut::<ButtonInput<GamepadButton>>()
+        .clear();
+}
+
+fn open_settings_with_keyboard(app: &mut App) {
+    goto(app, AppState::Menu);
+    tap_key(app, KeyCode::ArrowDown);
+    tap_key(app, KeyCode::Enter);
+    assert_eq!(
+        *app.world().resource::<State<SettingsScreen>>().get(),
+        SettingsScreen::Open
+    );
+}
+
+fn navigate_to_settings_option(app: &mut App, target: SettingsOption) {
+    let target_index = SettingsOption::ALL
+        .iter()
+        .position(|opt| *opt == target)
+        .expect("opción presente en SettingsOption::ALL");
+    let current = app.world().resource::<SettingsSelection>().index;
+    let steps = (target_index + SettingsOption::ALL.len() - current) % SettingsOption::ALL.len();
+    for _ in 0..steps {
+        tap_key(app, KeyCode::ArrowDown);
+    }
+    assert_eq!(
+        app.world().resource::<SettingsSelection>().index,
+        target_index
+    );
+}
+
+fn settings_value_for(app: &mut App, target: SettingsOption) -> String {
+    let mut query = app.world_mut().query::<(&SettingsValueText, &Text)>();
+    query
+        .iter(app.world())
+        .find_map(|(marker, text)| (marker.option == target).then(|| text.0.clone()))
+        .expect("texto de opción presente en Ajustes")
+}
+
+#[test]
+fn settings_rebind_captures_next_key_and_changes_action() {
+    let mut app = headless_app_with_input();
+    open_settings_with_keyboard(&mut app);
+
+    navigate_to_settings_option(&mut app, SettingsOption::Rebind(PlayerAction::Shoot));
+    tap_key(&mut app, KeyCode::Enter);
+
+    assert_eq!(
+        app.world().resource::<RebindCaptureState>().target,
+        Some(PlayerAction::Shoot)
+    );
+    assert_eq!(
+        settings_value_for(&mut app, SettingsOption::Rebind(PlayerAction::Shoot)),
+        "[Pulsa tecla/botón · Esc cancela]"
+    );
+
+    // La siguiente tecla queda capturada y asignada a Shoot.
+    tap_key(&mut app, KeyCode::KeyK);
+    assert_eq!(app.world().resource::<RebindCaptureState>().target, None);
+    assert_eq!(
+        app.world()
+            .resource::<KeyBindings>()
+            .keys_for(PlayerAction::Shoot),
+        &[KeyCode::KeyK]
+    );
+
+    // Space ya no dispara, pero KeyK sí.
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::Space);
+    app.update();
+    assert!(
+        !app.world()
+            .resource::<PlayerActions>()
+            .pressed(PlayerAction::Shoot)
+    );
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .release(KeyCode::Space);
+
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::KeyK);
+    app.update();
+    assert!(
+        app.world()
+            .resource::<PlayerActions>()
+            .pressed(PlayerAction::Shoot)
+    );
+}
+
+#[test]
+fn settings_rebind_captures_gamepad_button() {
+    let mut app = headless_app_with_input();
+    open_settings_with_keyboard(&mut app);
+
+    navigate_to_settings_option(&mut app, SettingsOption::Rebind(PlayerAction::Boost));
+    tap_key(&mut app, KeyCode::Enter);
+    assert_eq!(
+        app.world().resource::<RebindCaptureState>().target,
+        Some(PlayerAction::Boost)
+    );
+
+    tap_gamepad(&mut app, GamepadButton::North);
+    assert_eq!(app.world().resource::<RebindCaptureState>().target, None);
+    assert_eq!(
+        app.world()
+            .resource::<KeyBindings>()
+            .buttons_for(PlayerAction::Boost),
+        &[GamepadButton::North]
+    );
+}
+
+#[test]
+fn settings_rebind_escape_cancels_without_closing_settings() {
+    let mut app = headless_app_with_input();
+    open_settings_with_keyboard(&mut app);
+
+    navigate_to_settings_option(&mut app, SettingsOption::Rebind(PlayerAction::Shoot));
+    tap_key(&mut app, KeyCode::Enter);
+    assert_eq!(
+        app.world().resource::<RebindCaptureState>().target,
+        Some(PlayerAction::Shoot)
+    );
+
+    // Esc cancela la captura sin cerrar Ajustes ni cambiar Shoot.
+    tap_key(&mut app, KeyCode::Escape);
+    assert_eq!(app.world().resource::<RebindCaptureState>().target, None);
+    assert_eq!(
+        app.world()
+            .resource::<KeyBindings>()
+            .keys_for(PlayerAction::Shoot),
+        &[KeyCode::Space]
+    );
+    assert_eq!(
+        *app.world().resource::<State<SettingsScreen>>().get(),
+        SettingsScreen::Open
+    );
+
+    // Una segunda pulsación de Esc sí cierra Ajustes.
+    tap_key(&mut app, KeyCode::Escape);
+    assert_eq!(
+        *app.world().resource::<State<SettingsScreen>>().get(),
+        SettingsScreen::Closed
+    );
+}
+
+#[test]
+fn settings_reset_defaults_button_restores_bindings() {
+    let mut app = headless_app_with_input();
+    open_settings_with_keyboard(&mut app);
+
+    navigate_to_settings_option(&mut app, SettingsOption::Rebind(PlayerAction::Shoot));
+    tap_key(&mut app, KeyCode::Enter);
+    tap_key(&mut app, KeyCode::KeyW);
+    assert_ne!(
+        *app.world().resource::<KeyBindings>(),
+        KeyBindings::default()
+    );
+
+    navigate_to_settings_option(&mut app, SettingsOption::ResetControls);
+    tap_key(&mut app, KeyCode::Enter);
+    assert_eq!(
+        *app.world().resource::<KeyBindings>(),
+        KeyBindings::default()
     );
 }

@@ -144,4 +144,16 @@ Nota técnica: el nivel se carga desde `assets/dims/dim_07/level_01.ron` con res
 
 Nota técnica: `scar_kit_dialogue` depende exclusivamente de `scar_core` y modela guiones puros (`DialogueScript`, `DialogueLine`, `DialogueOption`) validados con `Result` tras deserializar desde RON; ante ausencia o corrupción del archivo recurre al respaldo embebido sin provocar `panic`. `DialogueKitPlugin` procesa flancos ascendentes sobre `PlayerActions` (`MoveForward`/`MoveBack` para elegir opción, `Interact` para avanzar/confirmar) respetando `Time<Virtual>::is_paused()`, ignora acciones ya mantenidas al inicializar mediante `DialogueState::new_with_actions` y emite `DialogueFinished { id }` una sola vez. En `dim_01`, el diálogo de 3 líneas se muestra como transmisión de cabina superpuesta (`Dim01DialogueBox`) sin bloquear el combate ni el disparo, y se retira al recibir `DialogueFinished` o al salir de `InGameState::Dimension`.
 
+## Remapeo de controles y esquema v2 de guardado
+
+| Entregable | Estado | Evidencia |
+|---|---|---|
+| Resource `KeyBindings` serializable, captura determinista y regla de conflictos | hecho | `crates/core/src/input.rs`, [ADR 0012](adr/0012-remapeo-de-controles.md) |
+| Migración de save v1 -> v2 (`CURRENT_SCHEMA = 2`, `migrate_1_to_2`) y sincronización ECS | hecho | `crates/save/src/data.rs`, `crates/save/src/lib.rs` |
+| UI de reasignación en Ajustes (navegación, `Enter` captura, `Esc` cancela, `"Restaurar por defecto"`) | hecho | `crates/ui/src/settings.rs`, `crates/ui/src/menus.rs` |
+| Tests headless de reasignación, conflictos, persistencia, migración v1->v2 y UI | hecho | `crates/core/src/input.rs`, `crates/save/tests/save_roundtrip.rs`, `crates/ui/tests/ui_headless.rs` |
+
+Nota técnica: `KeyBindings` utiliza serialización sustituta interna en `scar_core::input` para mantener `scar_core` compilable de forma aislada sin activar `bevy/serialize`. Ante conflictos de tecla o botón duplicado aplica desasignación con intercambio de respaldo: si la acción previa conserva otras entradas las mantiene, y si quedaría vacía recibe las entradas desplazadas de la acción destino. `SavePlugin` sincroniza los controles cargados y detecta cambios para persistirlos automáticamente sin generar saves en vacío durante el arranque.
+
+
 

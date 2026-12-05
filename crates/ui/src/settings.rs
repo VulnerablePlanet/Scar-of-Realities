@@ -1,11 +1,15 @@
-//! Pantalla de ajustes de audio del menú principal.
+//! Pantalla de ajustes de audio, gráficos y remapeo de controles.
 //!
-//! La UI no conoce el crate de audio: edita su copia local y emite
-//! [`AudioSettingsChanged`], que `scar_audio` aplica a sus canales.
+//! La UI no conoce los crates de audio ni estilo: edita su copia local y emite
+//! mensajes de dominio, mientras modifica directamente el recurso [`KeyBindings`]
+//! compartido en `scar_core`.
 
+use bevy::ecs::system::SystemParam;
+use bevy::input::ButtonInput;
+use bevy::input::gamepad::GamepadButton;
 use bevy::prelude::*;
 use bevy::state::state_scoped::DespawnOnExit;
-use scar_core::input::{PlayerAction, PlayerActions};
+use scar_core::input::{CaptureEvent, KeyBindings, PlayerAction, PlayerActions, capture_input};
 use scar_core::messages::{AudioSettingsChanged, GraphicsQuality, GraphicsQualityChanged};
 
 use crate::menus::{InputLatch, step_index};
@@ -25,15 +29,28 @@ pub enum SettingsOption {
     Sfx,
     Mute,
     Graphics,
+    Rebind(PlayerAction),
+    ResetControls,
     Back,
 }
 
 impl SettingsOption {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 16] = [
         Self::Music,
         Self::Sfx,
         Self::Mute,
         Self::Graphics,
+        Self::Rebind(PlayerAction::MoveForward),
+        Self::Rebind(PlayerAction::MoveBack),
+        Self::Rebind(PlayerAction::MoveLeft),
+        Self::Rebind(PlayerAction::MoveRight),
+        Self::Rebind(PlayerAction::TurnLeft),
+        Self::Rebind(PlayerAction::TurnRight),
+        Self::Rebind(PlayerAction::Shoot),
+        Self::Rebind(PlayerAction::Interact),
+        Self::Rebind(PlayerAction::Boost),
+        Self::Rebind(PlayerAction::Pause),
+        Self::ResetControls,
         Self::Back,
     ];
 
@@ -43,6 +60,8 @@ impl SettingsOption {
             SettingsOption::Sfx => "Efectos",
             SettingsOption::Mute => "Silenciar",
             SettingsOption::Graphics => "Gráficos",
+            SettingsOption::Rebind(action) => action.label(),
+            SettingsOption::ResetControls => "Restaurar por defecto",
             SettingsOption::Back => "Volver",
         }
     }
@@ -84,7 +103,9 @@ impl MenuAudioSettings {
                 }
             }
             SettingsOption::Graphics => self.graphics.label().to_string(),
-            SettingsOption::Back => String::new(),
+            SettingsOption::Rebind(_) | SettingsOption::ResetControls | SettingsOption::Back => {
+                String::new()
+            }
         }
     }
 
@@ -118,7 +139,9 @@ impl MenuAudioSettings {
                 };
                 true
             }
-            SettingsOption::Back => false,
+            SettingsOption::Rebind(_) | SettingsOption::ResetControls | SettingsOption::Back => {
+                false
+            }
         }
     }
 
@@ -130,6 +153,22 @@ impl MenuAudioSettings {
             muted: self.muted,
         }
     }
+}
+
+/// Estado de captura activa al reasignar un control desde Ajustes.
+#[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct RebindCaptureState {
+    pub target: Option<PlayerAction>,
+}
+
+/// Clic pendiente sobre una fila de Ajustes.
+#[derive(Resource, Debug, Default, Clone, Copy)]
+pub struct PendingSettingsClick(pub Option<SettingsOption>);
+
+/// Fila interactiva de la pantalla de ajustes.
+#[derive(Component, Debug, Clone, Copy)]
+pub struct SettingsRow {
+    pub option: SettingsOption,
 }
 
 /// Índice resaltado en la pantalla de ajustes.
@@ -151,58 +190,161 @@ pub struct SettingsLabelText {
 }
 
 #[derive(Resource, Debug, Default)]
-pub struct SettingsLatch(InputLatch);
+pub struct SettingsLatch(pub(crate) InputLatch);
 
 /// Paso de volumen por pulsación.
 pub const VOLUME_STEP: f32 = 0.1;
 
-/// Entrada: flechas para navegar/ajustar, Enter para confirmar, Esc para cerrar.
-pub fn handle_settings_input(
-    actions: Res<PlayerActions>,
-    mut latch: ResMut<SettingsLatch>,
-    mut selection: ResMut<SettingsSelection>,
-    mut settings: ResMut<MenuAudioSettings>,
-    mut next_screen: ResMut<NextState<SettingsScreen>>,
-    mut changed: MessageWriter<AudioSettingsChanged>,
-    mut graphics: MessageWriter<GraphicsQualityChanged>,
-) {
-    let nav = latch.0.poll_edges(&actions);
+/// Texto mostrado en la columna derecha para cualquier opción de Ajustes.
+pub fn setting_value_text(
+    option: SettingsOption,
+    audio: &MenuAudioSettings,
+    bindings: &KeyBindings,
+    capture: &RebindCaptureState,
+) -> String {
+    match option {
+        SettingsOption::Rebind(action) => {
+            if capture.target == Some(action) {
+                "[Pulsa tecla/botón · Esc cancela]".to_string()
+            } else {
+                bindings.display_for(action)
+            }
+        }
+        other => audio.value_text(other),
+    }
+}
+
+#[derive(SystemParam)]
+pub struct SettingsInputParams<'w> {
+    actions: Res<'w, PlayerActions>,
+    keyboard: Option<Res<'w, ButtonInput<KeyCode>>>,
+    gamepad: Option<Res<'w, ButtonInput<GamepadButton>>>,
+    latch: ResMut<'w, SettingsLatch>,
+    selection: ResMut<'w, SettingsSelection>,
+    settings: ResMut<'w, MenuAudioSettings>,
+    bindings: ResMut<'w, KeyBindings>,
+    capture: ResMut<'w, RebindCaptureState>,
+    pending_click: ResMut<'w, PendingSettingsClick>,
+    next_screen: ResMut<'w, NextState<SettingsScreen>>,
+    changed: MessageWriter<'w, AudioSettingsChanged>,
+    graphics: MessageWriter<'w, GraphicsQualityChanged>,
+}
+
+/// Entrada: flechas para navegar/ajustar, Enter para confirmar/capturar, Esc para cancelar o volver.
+pub fn handle_settings_input(mut params: SettingsInputParams) {
+    if let Some(action) = params.capture.target {
+        params.pending_click.0 = None;
+        match capture_input(params.keyboard.as_deref(), params.gamepad.as_deref()) {
+            CaptureEvent::Cancelled => {
+                params.capture.target = None;
+                params.latch.0 = InputLatch::from_actions_and_keyboard(
+                    &params.actions,
+                    params.keyboard.as_deref(),
+                );
+            }
+            CaptureEvent::Key(key) => {
+                params.bindings.rebind_key(action, key);
+                params.capture.target = None;
+                params.latch.0 = InputLatch::from_actions_and_keyboard(
+                    &params.actions,
+                    params.keyboard.as_deref(),
+                );
+            }
+            CaptureEvent::Button(button) => {
+                params.bindings.rebind_button(action, button);
+                params.capture.target = None;
+                params.latch.0 = InputLatch::from_actions_and_keyboard(
+                    &params.actions,
+                    params.keyboard.as_deref(),
+                );
+            }
+            CaptureEvent::None => {
+                if params.actions.just_pressed(PlayerAction::Pause) {
+                    params.capture.target = None;
+                    params.latch.0 = InputLatch::from_actions_and_keyboard(
+                        &params.actions,
+                        params.keyboard.as_deref(),
+                    );
+                }
+            }
+        }
+        return;
+    }
+
+    let nav = params
+        .latch
+        .0
+        .poll_edges_with_keyboard(&params.actions, params.keyboard.as_deref());
     if nav.up {
-        step_index(&mut selection.index, SettingsOption::ALL.len(), -1);
+        step_index(&mut params.selection.index, SettingsOption::ALL.len(), -1);
     }
     if nav.down {
-        step_index(&mut selection.index, SettingsOption::ALL.len(), 1);
+        step_index(&mut params.selection.index, SettingsOption::ALL.len(), 1);
     }
-    let option = SettingsOption::ALL[selection.index.min(SettingsOption::ALL.len() - 1)];
+    let option = SettingsOption::ALL[params.selection.index.min(SettingsOption::ALL.len() - 1)];
     let mut dirty = false;
     if nav.left {
-        dirty |= settings.adjust(option, -VOLUME_STEP);
+        dirty |= params.settings.adjust(option, -VOLUME_STEP);
     }
     if nav.right {
-        dirty |= settings.adjust(option, VOLUME_STEP);
+        dirty |= params.settings.adjust(option, VOLUME_STEP);
     }
-    if nav.confirm {
-        match option {
-            SettingsOption::Back => next_screen.set(SettingsScreen::Closed),
-            other => dirty |= settings.adjust(other, VOLUME_STEP),
+    let activated = params
+        .pending_click
+        .0
+        .take()
+        .or_else(|| nav.confirm.then_some(option));
+    if let Some(chosen) = activated {
+        match chosen {
+            SettingsOption::Back => params.next_screen.set(SettingsScreen::Closed),
+            SettingsOption::Rebind(action) => {
+                params.capture.target = Some(action);
+                return;
+            }
+            SettingsOption::ResetControls => {
+                params.bindings.reset_to_defaults();
+            }
+            other => dirty |= params.settings.adjust(other, VOLUME_STEP),
         }
     }
-    // Esc cierra: se reutiliza la acción de pausa como "atrás".
-    if actions.just_pressed(PlayerAction::Pause) {
-        next_screen.set(SettingsScreen::Closed);
+    // Esc cierra: se reutiliza la acción de pausa como "atrás" y Esc físico siempre funciona.
+    let escape_pressed = params
+        .keyboard
+        .as_deref()
+        .is_some_and(|keyboard| keyboard.just_pressed(KeyCode::Escape));
+    if params.actions.just_pressed(PlayerAction::Pause) || escape_pressed {
+        params.next_screen.set(SettingsScreen::Closed);
     }
     if dirty {
-        changed.write(settings.to_message());
+        params.changed.write(params.settings.to_message());
         // La calidad gráfica viaja en su propio mensaje: la UI no conoce el estilo.
-        graphics.write(GraphicsQualityChanged {
-            quality: settings.graphics,
+        params.graphics.write(GraphicsQualityChanged {
+            quality: params.settings.graphics,
         });
     }
 }
 
+#[derive(SystemParam)]
+pub struct SpawnSettingsParams<'w> {
+    settings: Res<'w, MenuAudioSettings>,
+    bindings: Res<'w, KeyBindings>,
+    actions: Res<'w, PlayerActions>,
+    keyboard: Option<Res<'w, ButtonInput<KeyCode>>>,
+    selection: ResMut<'w, SettingsSelection>,
+    capture: ResMut<'w, RebindCaptureState>,
+    pending_click: ResMut<'w, PendingSettingsClick>,
+    latch: ResMut<'w, SettingsLatch>,
+}
+
 /// Construye el árbol de la pantalla de ajustes (función aparte para testearla
 /// sin ventana).
-pub fn spawn_settings_screen(mut commands: Commands, settings: Res<MenuAudioSettings>) {
+pub fn spawn_settings_screen(mut commands: Commands, mut params: SpawnSettingsParams) {
+    params.selection.index = 0;
+    params.capture.target = None;
+    params.pending_click.0 = None;
+    params.latch.0 =
+        InputLatch::from_actions_and_keyboard(&params.actions, params.keyboard.as_deref());
+
     commands
         .spawn((
             Name::new("settings_screen"),
@@ -212,7 +354,7 @@ pub fn spawn_settings_screen(mut commands: Commands, settings: Res<MenuAudioSett
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
                 flex_direction: FlexDirection::Column,
-                row_gap: px(14),
+                row_gap: px(6),
                 ..default()
             },
             BackgroundColor(Color::srgba(0.02, 0.0, 0.05, 0.92)),
@@ -222,37 +364,74 @@ pub fn spawn_settings_screen(mut commands: Commands, settings: Res<MenuAudioSett
             parent.spawn((
                 Text::new("AJUSTES"),
                 TextFont {
-                    font_size: 40.0.into(),
+                    font_size: 34.0.into(),
                     ..default()
                 },
                 TextColor(Color::WHITE),
             ));
             for option in SettingsOption::ALL {
+                let value =
+                    setting_value_text(option, &params.settings, &params.bindings, &params.capture);
                 parent
                     .spawn((
+                        SettingsRow { option },
                         Node {
-                            min_width: px(360),
+                            min_width: px(560),
+                            padding: UiRect::axes(px(12), px(3)),
                             justify_content: JustifyContent::SpaceBetween,
                             column_gap: px(24),
                             ..default()
                         },
                         BackgroundColor(Color::NONE),
                     ))
+                    .observe(
+                        move |_: On<PointerOver>,
+                              capture: Res<RebindCaptureState>,
+                              mut selection: ResMut<SettingsSelection>| {
+                            if capture.target.is_some() {
+                                return;
+                            }
+                            if let Some(pos) = SettingsOption::ALL
+                                .iter()
+                                .position(|candidate| *candidate == option)
+                            {
+                                selection.index = pos;
+                            }
+                        },
+                    )
+                    .observe(
+                        move |mut click: On<PointerClick>,
+                              capture: Res<RebindCaptureState>,
+                              mut selection: ResMut<SettingsSelection>,
+                              mut pending: ResMut<PendingSettingsClick>| {
+                            if click.button != PointerButton::Primary || capture.target.is_some() {
+                                return;
+                            }
+                            click.propagate(false);
+                            if let Some(pos) = SettingsOption::ALL
+                                .iter()
+                                .position(|candidate| *candidate == option)
+                            {
+                                selection.index = pos;
+                            }
+                            pending.0 = Some(option);
+                        },
+                    )
                     .with_children(|row| {
                         row.spawn((
                             SettingsLabelText { option },
                             Text::new(option.label()),
                             TextFont {
-                                font_size: 26.0.into(),
+                                font_size: 20.0.into(),
                                 ..default()
                             },
                             TextColor(Color::srgb(0.85, 0.85, 0.95)),
                         ));
                         row.spawn((
                             SettingsValueText { option },
-                            Text::new(settings.value_text(option)),
+                            Text::new(value),
                             TextFont {
-                                font_size: 26.0.into(),
+                                font_size: 20.0.into(),
                                 ..default()
                             },
                             TextColor(Color::srgb(1.0, 0.9, 0.4)),
@@ -260,9 +439,11 @@ pub fn spawn_settings_screen(mut commands: Commands, settings: Res<MenuAudioSett
                     });
             }
             parent.spawn((
-                Text::new("Flechas: elegir y ajustar · Enter: confirmar · Esc: volver"),
+                Text::new(
+                    "Flechas: elegir y ajustar · Enter: confirmar/reasignar · Esc: cancelar/volver",
+                ),
                 TextFont {
-                    font_size: 18.0.into(),
+                    font_size: 16.0.into(),
                     ..default()
                 },
                 TextColor(Color::srgb(0.6, 0.6, 0.7)),
@@ -274,35 +455,30 @@ pub fn spawn_settings_screen(mut commands: Commands, settings: Res<MenuAudioSett
 pub fn render_settings(
     selection: Res<SettingsSelection>,
     settings: Res<MenuAudioSettings>,
-    mut labels: Query<(Entity, &SettingsLabelText, &mut TextColor)>,
+    bindings: Res<KeyBindings>,
+    capture: Res<RebindCaptureState>,
+    mut labels: Query<(&SettingsLabelText, &mut TextColor)>,
     mut values: Query<(&SettingsValueText, &mut Text), Without<SettingsLabelText>>,
-    mut backgrounds: Query<(&ChildOf, &mut BackgroundColor)>,
+    mut rows: Query<(&SettingsRow, &mut BackgroundColor)>,
 ) {
     let selected = SettingsOption::ALL[selection.index.min(SettingsOption::ALL.len() - 1)];
-    let mut selected_row = None;
-    for (entity, label, mut color) in &mut labels {
+    for (label, mut color) in &mut labels {
         let is_selected = label.option == selected;
         *color = if is_selected {
             TextColor(Color::WHITE)
         } else {
             TextColor(Color::srgb(0.7, 0.7, 0.8))
         };
-        if is_selected {
-            selected_row = Some(entity);
-        }
     }
     for (value, mut text) in &mut values {
-        **text = settings.value_text(value.option);
+        **text = setting_value_text(value.option, &settings, &bindings, &capture);
     }
-    // Resalta la fila seleccionada.
-    if let Some(row) = selected_row {
-        for (parent, mut background) in &mut backgrounds {
-            if parent.parent() == row {
-                *background = BackgroundColor(Color::srgba(0.3, 0.2, 0.45, 0.6));
-            } else {
-                *background = BackgroundColor(Color::NONE);
-            }
-        }
+    for (row, mut background) in &mut rows {
+        *background = if row.option == selected {
+            BackgroundColor(Color::srgba(0.3, 0.2, 0.45, 0.6))
+        } else {
+            BackgroundColor(Color::NONE)
+        };
     }
 }
 
