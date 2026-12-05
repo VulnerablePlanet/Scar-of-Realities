@@ -19,13 +19,84 @@ pub struct UiPlugin;
 
 impl Plugin for UiPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(OnEnter(AppState::InGame), spawn_hud)
+        app.init_resource::<EndingState>()
+            .add_systems(OnEnter(AppState::InGame), spawn_hud)
             .add_systems(OnEnter(InGameState::Hub), spawn_hub_prompt)
             .add_plugins(menus::MenusPlugin)
             .add_systems(
                 Update,
-                (update_hud, show_toast, update_dock_prompt).run_if(in_state(AppState::InGame)),
+                (
+                    update_hud,
+                    show_toast,
+                    update_dock_prompt,
+                    show_ending,
+                    ending_input,
+                )
+                    .run_if(in_state(AppState::InGame)),
             );
+    }
+}
+
+/// El final del juego se muestra una vez y espera confirmación.
+#[derive(Resource, Debug, Default)]
+pub struct EndingState {
+    pub visible: bool,
+}
+
+/// Pantalla de cierre: se muestra al completar las 10 dimensiones.
+#[derive(Component)]
+struct EndingScreen;
+
+fn show_ending(
+    mut commands: Commands,
+    mut completed: MessageReader<scar_core::messages::GameCompleted>,
+    mut ending: ResMut<EndingState>,
+) {
+    if ending.visible || completed.read().count() == 0 {
+        return;
+    }
+    ending.visible = true;
+    let (font, _color) = text_style(36.0);
+    commands
+        .spawn((
+            Name::new("ending_screen"),
+            EndingScreen,
+            Node {
+                position_type: PositionType::Absolute,
+                width: percent(100),
+                height: percent(100),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                flex_direction: FlexDirection::Column,
+                row_gap: px(16),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.02, 0.0, 0.05, 0.85)),
+            DespawnOnExit(AppState::InGame),
+        ))
+        .with_children(|parent| {
+            parent.spawn((
+                Text::new("Las diez realidades vuelven a latir"),
+                font.clone(),
+                TextColor(Color::srgb(0.5, 1.0, 0.8)),
+            ));
+            let (small, _) = text_style(22.0);
+            parent.spawn((
+                Text::new("Enter para volver al menú"),
+                small,
+                TextColor(Color::srgb(0.8, 0.8, 0.9)),
+            ));
+        });
+}
+
+/// Con el final en pantalla, Enter vuelve al menú principal.
+fn ending_input(
+    ending: Res<EndingState>,
+    actions: Res<PlayerActions>,
+    mut next: ResMut<NextState<AppState>>,
+) {
+    if ending.visible && actions.just_pressed(PlayerAction::Interact) {
+        next.set(AppState::Menu);
     }
 }
 

@@ -42,6 +42,7 @@ impl Plugin for CorePlugin {
             .add_message::<messages::DimensionFailed>()
             .add_message::<messages::EchoUnlocked>()
             .add_message::<messages::DockPrompt>()
+            .add_message::<messages::GameCompleted>()
             .add_message::<messages::SaveAvailable>();
     }
 }

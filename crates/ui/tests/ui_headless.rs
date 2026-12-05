@@ -26,6 +26,7 @@ fn headless_app() -> App {
         .add_message::<SaveAvailable>()
         .add_message::<scar_core::messages::AudioSettingsChanged>()
         .add_message::<scar_core::messages::GraphicsQualityChanged>()
+        .add_message::<scar_core::messages::GameCompleted>()
         .init_state::<AppState>()
         .add_sub_state::<InGameState>()
         .add_sub_state::<CurrentDimension>()
@@ -371,5 +372,30 @@ fn dock_prompt_shows_lock_reason() {
     assert!(
         texts.iter().any(|text| text.contains("Enter para entrar")),
         "{texts:?}"
+    );
+}
+
+#[test]
+fn ending_screen_appears_once_and_returns_to_menu() {
+    let mut app = headless_app();
+    goto(&mut app, AppState::InGame);
+
+    app.world_mut()
+        .write_message(scar_core::messages::GameCompleted);
+    app.update();
+
+    let mut texts = app.world_mut().query::<&Text>();
+    let shown: Vec<String> = texts.iter(app.world()).map(|text| text.0.clone()).collect();
+    assert!(
+        shown.iter().any(|text| text.contains("diez realidades")),
+        "{shown:?}"
+    );
+    assert!(app.world().resource::<scar_ui::EndingState>().visible);
+
+    // Enter vuelve al menú principal.
+    tap_action(&mut app, PlayerAction::Interact);
+    assert_eq!(
+        *app.world().resource::<State<AppState>>().get(),
+        AppState::Menu
     );
 }

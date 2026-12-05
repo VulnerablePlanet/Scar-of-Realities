@@ -52,6 +52,12 @@ pub enum EchoId {
     Glide,
 }
 
+/// El jugador completó todas las dimensiones: el bucle se cierra.
+///
+/// Lo emite el Hub y lo consumen la UI (pantalla de cierre) y el save.
+#[derive(Message, Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct GameCompleted;
+
 /// Calidad gráfica elegida por el jugador.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum GraphicsQuality {

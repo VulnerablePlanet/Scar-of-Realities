@@ -110,6 +110,13 @@ impl CompletedDimensions {
     pub fn unlocked_rings(&self) -> u8 {
         (0..3).filter(|ring| self.is_ring_unlocked(*ring)).count() as u8
     }
+
+    /// Todas las dimensiones del juego completadas: el bucle se cierra.
+    pub fn all_completed(&self) -> bool {
+        PLANETS
+            .iter()
+            .all(|(dimension, _, _, _)| self.0.contains(dimension))
+    }
 }
 
 /// Planeta más cercano dentro del rango de entrada.
@@ -398,6 +405,7 @@ fn hub_on_dimension_completed(
     mut completed: MessageReader<DimensionCompleted>,
     mut failed: MessageReader<scar_core::messages::DimensionFailed>,
     mut unlocked: MessageWriter<scar_core::messages::EchoUnlocked>,
+    mut game_completed: MessageWriter<scar_core::messages::GameCompleted>,
     mut modifiers: ResMut<PlayerModifiers>,
     mut progress: ResMut<CompletedDimensions>,
     mut next: ResMut<NextState<InGameState>>,
@@ -419,6 +427,11 @@ fn hub_on_dimension_completed(
         if let Some(echo) = echo {
             unlocked.write(scar_core::messages::EchoUnlocked { echo });
             modifiers.apply(echo);
+        }
+        // Con las 10 dimensiones rescatadas se cierra el bucle: la UI muestra
+        // el final sobre el Hub y el jugador decide cuándo volver al menú.
+        if progress.all_completed() {
+            game_completed.write(scar_core::messages::GameCompleted);
         }
         next.set(InGameState::Hub);
     }
@@ -518,6 +531,17 @@ mod tests {
 
         // dt cero no mueve la cámara.
         assert_eq!(follow_camera(start, target, 0.0, CAMERA_STIFFNESS), start);
+    }
+
+    #[test]
+    fn all_completed_only_with_the_ten_dimensions() {
+        let mut progress = CompletedDimensions::default();
+        for (dimension, _, _, _) in PLANETS.iter().take(9) {
+            progress.mark(*dimension);
+        }
+        assert!(!progress.all_completed(), "9 de 10 no cierra el juego");
+        progress.mark(CurrentDimension::Dim10);
+        assert!(progress.all_completed());
     }
 
     #[test]
