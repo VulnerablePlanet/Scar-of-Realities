@@ -1,6 +1,6 @@
-//! DimensiÃƒÆ’Ã‚Â³n 04: carrera contra IAs (vertical slice de Fase 2).
+//! DimensiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n 04: carrera contra IAs (vertical slice de Fase 2).
 //!
-//! Contrato de dimensiÃƒÆ’Ã‚Â³n (ver `scar_core::dimension`):
+//! Contrato de dimensiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n (ver `scar_core::dimension`):
 //! - sistemas filtrados por `in_state(CurrentDimension::Dim04)`,
 //! - assets en `OnEnter` dentro de `DimensionLifecycle::Load`,
 //! - entidades con `DespawnOnExit(InGameState::Dimension)`,
@@ -8,10 +8,10 @@
 //!
 //! Render del vertical slice:
 //! - todos los materiales usan `StyleMaterial` (`scar_art_style`), nunca `StandardMaterial` suelto,
-//! - pista en anillo compuesta por segmentos instanciados que comparten un ÃƒÆ’Ã‚Âºnico `Handle<Mesh>`
-//!   y `Handle<StyleMaterial>` (batching automÃƒÆ’Ã‚Â¡tico + frustum culling),
+//! - pista en anillo compuesta por segmentos instanciados que comparten un ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Âºnico `Handle<Mesh>`
+//!   y `Handle<StyleMaterial>` (batching automÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡tico + frustum culling),
 //! - monolitos procedurales con `LOD0` y `LOD1` mediante `VisibilityRange`,
-//! - cÃƒÆ’Ã‚Â¡mara con `Msaa::Off` y contorno de pantalla (`OutlineSettings`) en perfiles Medio/Alto.
+//! - cÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡mara con `Msaa::Off` y contorno de pantalla (`OutlineSettings`) en perfiles Medio/Alto.
 
 use bevy::camera::visibility::VisibilityRange;
 use bevy::prelude::*;
@@ -39,11 +39,11 @@ pub const DASH_BOOST_MULTIPLIER: f32 = 1.35;
 pub const SLOW_TIME_AI_FACTOR: f32 = 0.90;
 /// Velocidad de giro del jugador en radianes por segundo.
 pub const TURN_SPEED: f32 = 2.2;
-/// NÃƒÆ’Ã‚Âºmero de corredores IA.
+/// NÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Âºmero de corredores IA.
 pub const AI_COUNT: usize = 3;
-/// NÃƒÆ’Ã‚Âºmero de segmentos instanciados de la pista.
+/// NÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Âºmero de segmentos instanciados de la pista.
 pub const TRACK_SEGMENTS: usize = 32;
-/// NÃƒÆ’Ã‚Âºmero de monolitos surrealistas alrededor del circuito.
+/// NÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Âºmero de monolitos surrealistas alrededor del circuito.
 pub const SURREAL_LANDMARKS: usize = 16;
 
 pub struct Dim04Plugin;
@@ -66,14 +66,19 @@ impl Dimension for Dim04Plugin {
             )
             .add_systems(
                 Update,
-                (position_racers, dim04_timer, follow_player_camera)
+                (
+                    position_racers,
+                    dim04_timer,
+                    follow_player_camera,
+                    dim04_update_hud,
+                )
                     .chain()
                     .run_if(in_state(CurrentDimension::Dim04)),
             );
     }
 }
 
-/// Handles fuertes de la dimensiÃƒÆ’Ã‚Â³n: el contrato los suelta al salir.
+/// Handles fuertes de la dimensiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n: el contrato los suelta al salir.
 #[derive(Resource, Default)]
 pub struct Dim04Assets {
     pub brush_texture: Option<Handle<Image>>,
@@ -101,7 +106,11 @@ pub struct Dim04Run {
 #[derive(Component, Debug, Default)]
 pub struct PlayerRacer;
 
-/// Marcador de la cÃƒÆ’Ã‚Â¡mara de la dimensiÃƒÆ’Ã‚Â³n.
+/// Texto del HUD de la carrera.
+#[derive(Component, Debug, Default)]
+pub struct Dim04HudText;
+
+/// Marcador de la cÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡mara de la dimensiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n.
 #[derive(Component, Debug, Default)]
 pub struct Dim04Camera;
 
@@ -226,8 +235,26 @@ fn spawn_dim04(
         Visibility::default(),
         DespawnOnExit(InGameState::Dimension),
     ));
+    // HUD de carrera (se rellena en `dim04_update_hud`).
+    commands.spawn((
+        Name::new("dim_04_hud"),
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(16),
+            left: px(16),
+            ..default()
+        },
+        Text::new(""),
+        TextFont {
+            font_size: 24.0.into(),
+            ..default()
+        },
+        TextColor(Color::WHITE),
+        Dim04HudText,
+        DespawnOnExit(InGameState::Dimension),
+    ));
 
-    // CÃƒÆ’Ã‚Â¡mara dedicada con MSAA off para compatibilidad con prepass de contornos (S1B-05).
+    // CÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡mara dedicada con MSAA off para compatibilidad con prepass de contornos (S1B-05).
     let start_pos = checkpoint_position(0) + Vec3::new(0.0, 0.0, -2.0);
     let camera_entity = commands
         .spawn((
@@ -384,7 +411,7 @@ fn player_steer(
     }
 }
 
-/// CÃƒÆ’Ã‚Â¡mara tercera persona detrÃƒÆ’Ã‚Â¡s del jugador.
+/// CÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡mara tercera persona detrÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡s del jugador.
 fn follow_player_camera(
     player: Query<&Transform, With<PlayerRacer>>,
     mut camera: Query<&mut Transform, (With<Dim04Camera>, Without<PlayerRacer>)>,
@@ -401,7 +428,7 @@ fn follow_player_camera(
     camera_transform.look_at(player_transform.translation + forward * 4.0, Vec3::Y);
 }
 
-/// Sincroniza el progreso del jugador con la IA para calcular la posiciÃƒÆ’Ã‚Â³n.
+/// Sincroniza el progreso del jugador con la IA para calcular la posiciÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n.
 fn position_racers(
     mut players: Query<&mut RaceProgress, With<PlayerRacer>>,
     ai: Query<&RaceProgress, (With<AiRacer>, Without<PlayerRacer>)>,
@@ -436,7 +463,36 @@ fn dim04_timer(time: Res<Time>, mut run: ResMut<Dim04Run>) {
     }
 }
 
-/// Punto de entrada para la app y para las pruebas de la dimensiÃƒÆ’Ã‚Â³n aislada.
+/// HUD de carrera: vuelta, tiempo y puesto final.
+fn dim04_update_hud(
+    run: Res<Dim04Run>,
+    player: Query<&RaceProgress, With<PlayerRacer>>,
+    mut hud: Query<&mut Text, With<Dim04HudText>>,
+) {
+    let Ok(mut text) = hud.single_mut() else {
+        return;
+    };
+    let (lap, place) = player
+        .single()
+        .map(|progress| (progress.laps + 1, progress.place))
+        .unwrap_or((1, 0));
+    **text = if run.finished {
+        format!(
+            "Â¡Meta! Puesto {} Â· Tiempo {:.1} s",
+            run.player_place, run.elapsed
+        )
+    } else {
+        format!(
+            "Vuelta {}/{} Â· Tiempo {:.1} s Â· Puesto {}",
+            lap.min(scar_kit_racing::LAPS_TO_FINISH),
+            scar_kit_racing::LAPS_TO_FINISH,
+            run.elapsed,
+            place.max(1)
+        )
+    };
+}
+
+/// Punto de entrada para la app y para las pruebas de la dimensiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n aislada.
 pub fn register(app: &mut App) {
     scar_core::dimension::add_dimension::<Dim04Plugin>(app);
     Dim04Plugin.build(app);
@@ -585,6 +641,34 @@ mod tests {
         assert!(app.world().resource::<Dim04Run>().finished);
         let messages = app.world().resource::<Messages<DimensionCompleted>>();
         assert_eq!(messages.len(), 1, "debe emitirse una sola vez");
+    }
+
+    #[test]
+    fn hud_shows_lap_and_final_result() {
+        let mut app = headless_app();
+        enter_dim04(&mut app);
+        app.update();
+        let hud_text = |app: &mut App| -> String {
+            app.world_mut()
+                .query_filtered::<&Text, With<Dim04HudText>>()
+                .single(app.world())
+                .unwrap()
+                .0
+                .clone()
+        };
+        let during = hud_text(&mut app);
+        assert!(during.contains("Vuelta 1/"), "{during}");
+
+        {
+            let mut run = app.world_mut().resource_mut::<Dim04Run>();
+            run.finished = true;
+            run.player_place = 2;
+            run.elapsed = 42.5;
+        }
+        app.update();
+        let after = hud_text(&mut app);
+        assert!(after.contains("Puesto 2"), "{after}");
+        assert!(after.contains("42.5"), "{after}");
     }
 
     #[test]
