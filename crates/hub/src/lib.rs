@@ -169,10 +169,16 @@ fn spawn_hub(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: Option<ResMut<Assets<Image>>>,
     mut progress: ResMut<CompletedDimensions>,
     // Opcional: el Hub funciona sin el plugin de guardado (tests aislados).
     current: Option<Res<scar_save::CurrentSave>>,
 ) {
+    // Arte: textura pictórica del proyecto como base (se tiñe con `base_color`).
+    // Si no hay Assets<Image> (tests mínimos), se cae al color plano.
+    let painterly = images
+        .as_mut()
+        .map(|images| images.add(scar_art_style::painterly_brush_texture(64, 3)));
     // Restaura el progreso persistido antes de decidir qué anillos están abiertos.
     if let Some(data) = current.as_ref().and_then(|current| current.data.as_ref()) {
         progress.restore_from(data);
@@ -213,6 +219,7 @@ fn spawn_hub(
         MeshMaterial3d(materials.add(StandardMaterial {
             base_color: Color::srgb(0.9, 0.75, 0.2),
             emissive: LinearRgba::new(1.2, 0.9, 0.2, 1.0),
+            base_color_texture: painterly.clone(),
             ..default()
         })),
         Transform::from_xyz(0.0, 0.0, 6.0),
@@ -251,6 +258,7 @@ fn spawn_hub(
                 base_color: color,
                 emissive,
                 perceptual_roughness: 0.8,
+                base_color_texture: painterly.clone(),
                 ..default()
             })),
             Transform::from_translation(position),
