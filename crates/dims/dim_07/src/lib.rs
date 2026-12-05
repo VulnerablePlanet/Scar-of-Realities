@@ -39,13 +39,14 @@ const WALL_HEIGHT_Y: f32 = TILE_SIZE * 0.5;
 // cíclicamente de nivel porque no se usa para desplazar al jugador en la rejilla
 // y evita colisiones con `Boost` (reinicio, `ShiftLeft`), `Interact` (`Enter`),
 // `Pause` (`Escape` / `P`) y `Shoot` (`Space`).
-const DISCRETE_ACTIONS: [(PlayerAction, u8, Dim07Command); 6] = [
+const DISCRETE_ACTIONS: [(PlayerAction, u8, Dim07Command); 7] = [
     (PlayerAction::MoveForward, 1 << 0, Dim07Command::Move(0, -1)),
     (PlayerAction::MoveBack, 1 << 1, Dim07Command::Move(0, 1)),
     (PlayerAction::MoveLeft, 1 << 2, Dim07Command::Move(-1, 0)),
     (PlayerAction::MoveRight, 1 << 3, Dim07Command::Move(1, 0)),
     (PlayerAction::Boost, 1 << 4, Dim07Command::Reset),
     (PlayerAction::TurnRight, 1 << 5, Dim07Command::NextLevel),
+    (PlayerAction::Shoot, 1 << 6, Dim07Command::Undo),
 ];
 
 /// Convierte coordenadas de rejilla `(x, y)` a posición 3D centrada en `(0.0, height_y, 0.0)`.
@@ -150,8 +151,13 @@ pub struct Dim07Run {
     pub resets: u32,
     pub completed: bool,
     pub deadlock_warned: bool,
+    /// Estados previos para deshacer (acotado a [`MAX_UNDO`]).
+    pub history: Vec<Grid>,
     completion_emitted: bool,
 }
+
+/// Profundidad máxima del historial de deshacer.
+pub const MAX_UNDO: usize = 128;
 
 /// Orden discreta encolada para el siguiente tick fijo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -159,6 +165,7 @@ pub enum Dim07Command {
     Move(isize, isize),
     Reset,
     NextLevel,
+    Undo,
 }
 
 /// Cola de órdenes discretas con detección de flanco ascendente por acción.
@@ -394,6 +401,7 @@ fn spawn_dim07(
         resets: 0,
         completed: false,
         deadlock_warned: false,
+        history: Vec::new(),
         completion_emitted: false,
     };
 
@@ -483,6 +491,7 @@ fn dim07_step_grid(mut params: Dim07StepParams) {
             params.run.resets = 0;
             params.run.completed = false;
             params.run.deadlock_warned = false;
+            params.run.history.clear();
 
             if let (Some(meshes), Some(assets)) =
                 (params.meshes.as_deref_mut(), params.assets.as_deref_mut())
@@ -496,6 +505,16 @@ fn dim07_step_grid(mut params: Dim07StepParams) {
                 "Nivel de Dim07 cambiado cíclicamente"
             );
         }
+        Dim07Command::Undo => {
+            let Some(previous) = params.run.history.pop() else {
+                return;
+            };
+            params.run.grid = previous;
+            params.run.moves = params.run.moves.saturating_sub(1);
+            params.run.completed = false;
+            params.run.deadlock_warned = false;
+            sync_board_to_grid(&mut params);
+        }
         Dim07Command::Reset | Dim07Command::Move(_, _) if params.run.completed => {
             params.queue.pending.clear();
         }
@@ -504,39 +523,22 @@ fn dim07_step_grid(mut params: Dim07StepParams) {
             params.run.moves = 0;
             params.run.resets = params.run.resets.saturating_add(1);
             params.run.deadlock_warned = false;
-
-            let (px, py) = params.run.grid.player;
-            if let Ok(mut player_tf) = params.player_query.single_mut() {
-                player_tf.translation = grid_to_world(&params.run.grid, px, py, PLAYER_HEIGHT_Y);
-            }
-
-            let mut crate_cells = Vec::with_capacity(params.run.grid.crate_count());
-            for y in 0..params.run.grid.height {
-                for x in 0..params.run.grid.width {
-                    if params.run.grid.is_crate(x, y) {
-                        crate_cells.push((x, y));
-                    }
-                }
-            }
-
-            for ((mut crate_comp, mut crate_tf, mut crate_mat), (cx, cy)) in
-                params.crate_query.iter_mut().zip(crate_cells)
-            {
-                crate_comp.cell = (cx, cy);
-                crate_tf.translation = grid_to_world(&params.run.grid, cx, cy, CRATE_HEIGHT_Y);
-                if let Some(assets_ref) = params.assets.as_deref() {
-                    update_crate_material(&params.run.grid, cx, cy, assets_ref, &mut crate_mat);
-                }
-            }
-
+            params.run.history.clear();
+            sync_board_to_grid(&mut params);
             tracing::info!(
                 resets = params.run.resets,
                 "Tablero de Dim07 reiniciado por el jugador"
             );
         }
         Dim07Command::Move(dx, dy) => {
+            let before = params.run.grid.clone();
             if !params.run.grid.try_move(dx, dy) {
                 return;
+            }
+            // Historial acotado: el más antiguo se descarta.
+            params.run.history.push(before);
+            if params.run.history.len() > MAX_UNDO {
+                params.run.history.remove(0);
             }
 
             params.run.moves = params.run.moves.saturating_add(1);
@@ -601,6 +603,36 @@ fn dim07_step_grid(mut params: Dim07StepParams) {
                     player: params.run.grid.player,
                 });
             }
+        }
+    }
+}
+
+/// Recoloca jugador y cajas para que coincidan con la rejilla actual.
+///
+/// Lo usan reinicio y deshacer: duplicar la lógica dejaría los dos caminos
+/// desincronizados en cuanto cambie el render del tablero.
+fn sync_board_to_grid(params: &mut Dim07StepParams) {
+    let (px, py) = params.run.grid.player;
+    if let Ok(mut player_tf) = params.player_query.single_mut() {
+        player_tf.translation = grid_to_world(&params.run.grid, px, py, PLAYER_HEIGHT_Y);
+    }
+
+    let mut crate_cells = Vec::with_capacity(params.run.grid.crate_count());
+    for y in 0..params.run.grid.height {
+        for x in 0..params.run.grid.width {
+            if params.run.grid.is_crate(x, y) {
+                crate_cells.push((x, y));
+            }
+        }
+    }
+
+    for ((mut crate_comp, mut crate_tf, mut crate_mat), (cx, cy)) in
+        params.crate_query.iter_mut().zip(crate_cells)
+    {
+        crate_comp.cell = (cx, cy);
+        crate_tf.translation = grid_to_world(&params.run.grid, cx, cy, CRATE_HEIGHT_Y);
+        if let Some(assets_ref) = params.assets.as_deref() {
+            update_crate_material(&params.run.grid, cx, cy, assets_ref, &mut crate_mat);
         }
     }
 }
@@ -1021,5 +1053,42 @@ mod tests {
 
         assert!(app.world().resource::<Dim07Run>().completed);
         assert_eq!(app.world().resource::<RecordedCompletions>().0.len(), 1);
+    }
+
+    #[test]
+    fn undo_restores_previous_state_and_stops_at_initial() {
+        let mut app = headless_app();
+        enter_dim07(&mut app);
+
+        let initial = app.world().resource::<Dim07Run>().grid.clone();
+        tap_action(&mut app, PlayerAction::MoveRight);
+        {
+            let run = app.world().resource::<Dim07Run>();
+            assert_eq!(run.moves, 1);
+            assert_ne!(run.grid, initial, "el movimiento cambió la rejilla");
+            assert_eq!(run.history.len(), 1);
+        }
+
+        tap_action(&mut app, PlayerAction::Shoot);
+        {
+            let run = app.world().resource::<Dim07Run>();
+            assert_eq!(run.grid, initial, "deshacer vuelve al estado inicial");
+            assert_eq!(run.moves, 0, "el contador de movimientos también");
+            assert!(run.history.is_empty());
+        }
+
+        // Deshacer sin historial no rompe nada.
+        tap_action(&mut app, PlayerAction::Shoot);
+        assert_eq!(app.world().resource::<Dim07Run>().grid, initial);
+    }
+
+    #[test]
+    fn reset_clears_undo_history() {
+        let mut app = headless_app();
+        enter_dim07(&mut app);
+        tap_action(&mut app, PlayerAction::MoveRight);
+        assert_eq!(app.world().resource::<Dim07Run>().history.len(), 1);
+        tap_action(&mut app, PlayerAction::Boost);
+        assert!(app.world().resource::<Dim07Run>().history.is_empty());
     }
 }
