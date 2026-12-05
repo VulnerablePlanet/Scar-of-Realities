@@ -1,13 +1,14 @@
 //! Dimension 06: ritmo con reloj de audio (kit de ritmo).
 //!
-//! Contrato de dimensiÃƒÆ’Ã‚Â³n (ver `scar_core::dimension`):
+//! Contrato de dimensión (ver `scar_core::dimension`):
 //! - sistemas filtrados por `in_state(CurrentDimension::Dim06)`,
 //! - assets en `OnEnter` dentro de `DimensionLifecycle::Load`,
 //! - entidades con `DespawnOnExit(InGameState::Dimension)`,
 //! - al completar se emite `DimensionCompleted` una sola vez.
 //!
-//! Reloj: la posiciÃƒÆ’Ã‚Â³n de la canciÃƒÆ’Ã‚Â³n viene de `SongClock` (scar_audio), que la lee
-//! de `AudioSink::position`, no de `Time` (ADR 0006).
+//! Reloj: la posición de la canción viene de `SongClock` (scar_audio), que la lee
+//! de `AudioSink::position`, no de `Time` (ADR 0006). Las notas se colocan a
+//! partir de ese reloj, así que un frame perdido no las desincroniza.
 
 use bevy::prelude::*;
 use scar_audio::{MusicRequest, SongClock};
@@ -20,9 +21,9 @@ use scar_kit_rhythm::{
     Chart, HitQuality, RhythmKitPlugin, RhythmState, apply_judgement, expire_notes, judge_press,
 };
 
-/// CanciÃƒÆ’Ã‚Â³n del prototipo (metrÃƒÆ’Ã‚Â³nomo generado para el proyecto).
+/// Canción del prototipo (metrónomo generado para el proyecto).
 pub const SONG_PATH: &str = "audio/metronome_120bpm.wav";
-/// DuraciÃƒÆ’Ã‚Â³n de la canciÃƒÆ’Ã‚Â³n en segundos (8 s del WAV del prototipo).
+/// Duración de la canción en segundos (8 s del WAV del prototipo).
 pub const SONG_DURATION: f32 = 8.0;
 /// BPM del prototipo.
 pub const BPM: f32 = 120.0;
@@ -30,8 +31,12 @@ pub const BPM: f32 = 120.0;
 pub const BEATS: u32 = 16;
 /// Canales (carriles) del minijuego.
 pub const LANES: u8 = 2;
-/// PrecisiÃƒÆ’Ã‚Â³n mÃƒÆ’Ã‚Ânima para completar la dimensiÃƒÆ’Ã‚Â³n.
+/// Precisión mínima para completar la dimensión.
 pub const MIN_ACCURACY: f32 = 0.6;
+/// Z de la línea de acierto (donde se evalúa la nota).
+pub const HIT_LINE_Z: f32 = -4.0;
+/// Velocidad de aproximación de las notas, en unidades por segundo.
+pub const NOTE_SCROLL_SPEED: f32 = 6.0;
 
 pub struct Dim06Plugin;
 
@@ -49,14 +54,20 @@ impl Dimension for Dim06Plugin {
             )
             .add_systems(
                 Update,
-                (dim06_input, dim06_expire, dim06_finish)
+                (
+                    dim06_input,
+                    dim06_expire,
+                    dim06_despawn_judged,
+                    dim06_move_notes,
+                    dim06_finish,
+                )
                     .chain()
                     .run_if(in_state(CurrentDimension::Dim06)),
             );
     }
 }
 
-/// Handles fuertes de la dimensiÃƒÆ’Ã‚Â³n: el contrato los suelta al salir.
+/// Handles fuertes de la dimensión: el contrato los suelta al salir.
 #[derive(Resource, Default)]
 pub struct Dim06Assets {
     pub note_mesh: Option<Handle<Mesh>>,
@@ -70,6 +81,8 @@ pub struct Dim06Run {
     pub chart: Chart,
     pub finished: bool,
     pub last_quality: Option<HitQuality>,
+    /// Entidad visual de cada nota del chart (se libera al juzgarse).
+    pub note_entities: Vec<Option<Entity>>,
 }
 
 /// Nota visual de un carril.
@@ -90,6 +103,7 @@ fn spawn_dim06(
 ) {
     *run = Dim06Run {
         chart: Chart::pulse(BPM, BEATS, LANES),
+        note_entities: Vec::new(),
         ..default()
     };
     *state = RhythmState::default();
@@ -140,25 +154,42 @@ fn spawn_dim06(
             Name::new(format!("dim_06_lane_{lane}")),
             Mesh3d(meshes.add(Cuboid::new(1.2, 0.1, 24.0))),
             MeshMaterial3d(lane_material.clone()),
-            Transform::from_xyz(x, -0.3, -4.0),
+            Transform::from_xyz(x, -0.3, HIT_LINE_Z - 6.0),
             DespawnOnExit(InGameState::Dimension),
         ));
     }
-    for note in &run.chart.notes {
-        commands.spawn((
-            Name::new("dim_06_note"),
-            NoteVisual {
-                lane: note.lane,
-                time: note.time,
-            },
-            Mesh3d(note_mesh.clone()),
-            MeshMaterial3d(hit_material.clone()),
-            Transform::from_xyz(lane_x(note.lane), 0.2, -4.0),
-            DespawnOnExit(InGameState::Dimension),
-        ));
+    // Línea de acierto visible.
+    commands.spawn((
+        Name::new("dim_06_hit_line"),
+        Mesh3d(meshes.add(Cuboid::new(3.4, 0.2, 0.3))),
+        MeshMaterial3d(hit_material.clone()),
+        Transform::from_xyz(0.0, 0.1, HIT_LINE_Z),
+        DespawnOnExit(InGameState::Dimension),
+    ));
+
+    // Copia de los tiempos: `run` se muta al guardar las entidades.
+    let note_times: Vec<(u8, f32)> = run
+        .chart
+        .notes
+        .iter()
+        .map(|note| (note.lane, note.time))
+        .collect();
+    for (lane, time) in note_times {
+        let entity = commands
+            .spawn((
+                Name::new("dim_06_note"),
+                NoteVisual { lane, time },
+                Mesh3d(note_mesh.clone()),
+                MeshMaterial3d(hit_material.clone()),
+                // Se coloca en el primer frame de `dim06_move_notes`.
+                Transform::from_xyz(lane_x(lane), 0.2, HIT_LINE_Z),
+                DespawnOnExit(InGameState::Dimension),
+            ))
+            .id();
+        run.note_entities.push(Some(entity));
     }
 
-    // MÃƒÆ’Ã‚Âºsica: la canciÃƒÆ’Ã‚Â³n es el reloj.
+    // Música: la canción es el reloj.
     music.write(MusicRequest {
         path: SONG_PATH.to_owned(),
     });
@@ -196,7 +227,38 @@ fn dim06_expire(clock: Res<SongClock>, mut run: ResMut<Dim06Run>, mut state: Res
     }
 }
 
-/// Termina la dimensiÃƒÆ’Ã‚Â³n al acabar la canciÃƒÆ’Ã‚Â³n, con la precisiÃƒÆ’Ã‚Â³n mÃƒÆ’Ã‚Ânima.
+/// Retira la nota visual en cuanto se juzga (acierto o fallo).
+fn dim06_despawn_judged(mut commands: Commands, mut run: ResMut<Dim06Run>) {
+    // Índices juzgados primero: no se puede mutar `run` mientras se itera su chart.
+    let judged: Vec<usize> = run
+        .chart
+        .notes
+        .iter()
+        .enumerate()
+        .filter(|(_, note)| note.judged.is_some())
+        .map(|(index, _)| index)
+        .collect();
+    for index in judged {
+        if let Some(entity) = run.note_entities.get_mut(index).and_then(Option::take) {
+            commands.entity(entity).despawn();
+        }
+    }
+}
+
+/// Coloca cada nota según el reloj: la que suena ahora está en la línea de acierto.
+fn dim06_move_notes(
+    clock: Res<SongClock>,
+    mut notes: Query<(&NoteVisual, &mut Transform), Without<Camera3d>>,
+) {
+    for (note, mut transform) in &mut notes {
+        // Positiva = aún no ha llegado; negativa = ya pasó.
+        let ahead = note.time - clock.position;
+        transform.translation.z = HIT_LINE_Z - ahead * NOTE_SCROLL_SPEED;
+        transform.translation.x = lane_x(note.lane);
+    }
+}
+
+/// Termina la dimensión al acabar la canción, con la precisión mínima.
 fn dim06_finish(
     clock: Res<SongClock>,
     mut run: ResMut<Dim06Run>,
@@ -213,7 +275,7 @@ fn dim06_finish(
     });
 }
 
-/// Punto de entrada para la app y para las pruebas de la dimensiÃƒÆ’Ã‚Â³n aislada.
+/// Punto de entrada para la app y para las pruebas de la dimensión aislada.
 pub fn register(app: &mut App) {
     scar_core::dimension::add_dimension::<Dim06Plugin>(app);
     Dim06Plugin.build(app);
@@ -266,8 +328,8 @@ mod tests {
         enter_dim06(&mut app);
         let run = app.world().resource::<Dim06Run>();
         assert_eq!(run.chart.notes.len(), BEATS as usize);
-        // La peticiÃƒÆ’Ã‚Â³n de mÃƒÆ’Ã‚Âºsica se emitiÃƒÆ’Ã‚Â³ (el sink real necesita dispositivo de audio).
-        assert!(app.world().resource::<Dim06Run>().chart.bpm > 0.0);
+        assert_eq!(run.note_entities.len(), BEATS as usize);
+        assert!(run.chart.bpm > 0.0);
     }
 
     #[test]
@@ -284,6 +346,63 @@ mod tests {
             state.perfect + state.good > 0,
             "debe juzgar la primera nota"
         );
+    }
+
+    #[test]
+    fn notes_approach_the_hit_line_with_the_clock() {
+        let mut app = headless_app();
+        enter_dim06(&mut app);
+        let second_note = app.world().resource::<Dim06Run>().chart.notes[1].time;
+
+        // Con el reloj a la altura de la nota 2, está en la línea de acierto.
+        app.world_mut().resource_mut::<SongClock>().position = second_note;
+        app.update();
+        let z = app
+            .world_mut()
+            .query::<(&NoteVisual, &Transform)>()
+            .iter(app.world())
+            .filter(|(note, _)| (note.time - second_note).abs() < f32::EPSILON)
+            .map(|(_, transform)| transform.translation.z)
+            .next()
+            .expect("nota 2 viva");
+        assert!((z - HIT_LINE_Z).abs() < 0.01, "z={z}");
+
+        // Antes de su tiempo está más lejos (z menor).
+        app.world_mut().resource_mut::<SongClock>().position = 0.0;
+        app.update();
+        let z_before = app
+            .world_mut()
+            .query::<(&NoteVisual, &Transform)>()
+            .iter(app.world())
+            .filter(|(note, _)| (note.time - second_note).abs() < f32::EPSILON)
+            .map(|(_, transform)| transform.translation.z)
+            .next()
+            .expect("nota 2 viva antes de su tiempo");
+        assert!(z_before < HIT_LINE_Z, "aún no ha llegado: {z_before}");
+    }
+
+    #[test]
+    fn judged_note_visual_is_despawned() {
+        let mut app = headless_app();
+        enter_dim06(&mut app);
+        app.world_mut().resource_mut::<SongClock>().position = 0.0;
+        app.world_mut()
+            .resource_mut::<PlayerActions>()
+            .set(PlayerAction::MoveLeft, true);
+        app.update();
+        app.update();
+        let run = app.world().resource::<Dim06Run>();
+        assert!(run.chart.notes[0].judged.is_some());
+        assert_eq!(
+            run.note_entities[0], None,
+            "la nota juzgada libera su entidad"
+        );
+        let notes = app
+            .world_mut()
+            .query_filtered::<Entity, With<NoteVisual>>()
+            .iter(app.world())
+            .count();
+        assert!(notes < BEATS as usize, "quedan menos notas visibles");
     }
 
     #[test]
