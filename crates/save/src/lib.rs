@@ -11,6 +11,7 @@
 //!   a medias si el juego se cierra durante el guardado.
 
 use bevy::prelude::*;
+use scar_core::localization::{Language, detect_system_language};
 use scar_core::messages::{
     DimensionCompleted, DimensionFailed, EchoUnlocked, PlayerModifiers, SaveAvailable,
 };
@@ -46,21 +47,46 @@ pub enum SaveError {
 /// los nombres de variantes de enum y corrompería saves con enums.
 pub type Migration = fn(&str) -> Result<String, SaveError>;
 
+/// Forma congelada de un save en esquema 1 para migrarlo sin perder datos.
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct SaveDataV1 {
+    player: PlayerState,
+    echoes: EchoSet,
+    dimensions: Vec<DimensionProgress>,
+    playtime_seconds: f64,
+    language: Language,
+}
+
+/// Migración del esquema 1 al esquema 2: añade `language` (por defecto español).
+pub fn migrate_1_to_2(text: &str) -> Result<String, SaveError> {
+    let old: SaveDataV1 =
+        ron::from_str(text).map_err(|error| SaveError::Corrupt(error.to_string()))?;
+    let upgraded = SaveData {
+        schema_version: 2,
+        player: old.player,
+        echoes: old.echoes,
+        dimensions: old.dimensions,
+        playtime_seconds: old.playtime_seconds,
+        language: old.language,
+    };
+    ron::ser::to_string_pretty(&upgraded, ron::ser::PrettyConfig::default())
+        .map_err(|error| SaveError::Corrupt(error.to_string()))
+}
+
 /// Migraciones registradas: índice `i` migra de la versión `i + 1` a la `i + 2`.
-///
-/// Ejemplo de cómo se añade una en el futuro:
-/// ```ignore
-/// fn migrate_1_to_2(text: &str) -> Result<String, SaveError> { /* transformar */ Ok(text.into()) }
-/// // subir CURRENT_SCHEMA a 2 y añadir migrate_1_to_2 a la lista.
-/// ```
-pub const MIGRATIONS: &[Migration] = &[];
+pub const MIGRATIONS: &[Migration] = &[migrate_1_to_2];
 
 pub struct SavePlugin;
 
 impl Plugin for SavePlugin {
     fn build(&self, app: &mut App) {
+        if !app.world().contains_resource::<Language>() {
+            app.insert_resource(detect_system_language());
+        }
         app.init_resource::<SaveSettings>()
             .init_resource::<CurrentSave>()
+            .init_resource::<SyncedLanguage>()
             .add_message::<SaveRequested>()
             .add_message::<SaveLoaded>()
             .add_message::<SaveAvailable>()
@@ -167,6 +193,10 @@ pub enum SaveLoaded {
 pub struct CurrentSave {
     pub data: Option<SaveData>,
 }
+
+/// Último idioma sincronizado con disco o carga inicial.
+#[derive(Resource, Debug, Clone, Copy, Default)]
+struct SyncedLanguage(Language);
 
 /// Serializa un save a RON.
 pub fn to_ron(data: &SaveData) -> Result<String, SaveError> {
@@ -277,78 +307,117 @@ fn empty_save() -> SaveData {
     }
 }
 
-fn apply_loaded_save(
-    settings: &SaveSettings,
-    current: &mut CurrentSave,
-    modifiers: &mut Option<ResMut<PlayerModifiers>>,
-    loaded: &mut MessageWriter<SaveLoaded>,
-) {
-    if !settings.enabled {
-        current.data = None;
-        loaded.write(SaveLoaded::Empty);
+#[derive(bevy::ecs::system::SystemParam)]
+struct LoadSaveParams<'w> {
+    settings: Res<'w, SaveSettings>,
+    current: ResMut<'w, CurrentSave>,
+    modifiers: Option<ResMut<'w, PlayerModifiers>>,
+    language: Option<ResMut<'w, Language>>,
+    synced: ResMut<'w, SyncedLanguage>,
+    loaded: MessageWriter<'w, SaveLoaded>,
+}
+
+fn apply_loaded_save(params: &mut LoadSaveParams, reset_on_empty: bool) {
+    if !params.settings.enabled {
+        if let Some(lang) = params.language.as_deref() {
+            params.synced.0 = *lang;
+        }
+        params.current.data = None;
+        params.loaded.write(SaveLoaded::Empty);
         return;
     }
-    match read_save(settings) {
+    match read_save(&params.settings) {
         Ok(Some(data)) => {
-            if let Some(mods) = modifiers.as_deref_mut() {
+            if let Some(mods) = params.modifiers.as_deref_mut() {
                 for echo in data.echoes.iter_ids() {
                     mods.apply(echo);
                 }
             }
-            current.data = Some(data.clone());
-            loaded.write(SaveLoaded::Ok(data));
+            if let Some(lang) = params.language.as_deref_mut() {
+                *lang = data.language;
+            }
+            params.synced.0 = data.language;
+            params.current.data = Some(data.clone());
+            params.loaded.write(SaveLoaded::Ok(data));
         }
         Ok(None) => {
-            current.data = None;
-            loaded.write(SaveLoaded::Empty);
+            if reset_on_empty {
+                if let Some(lang) = params.language.as_deref_mut() {
+                    *lang = Language::Es;
+                }
+                params.synced.0 = Language::Es;
+            } else if let Some(lang) = params.language.as_deref() {
+                params.synced.0 = *lang;
+            }
+            params.current.data = None;
+            params.loaded.write(SaveLoaded::Empty);
         }
         Err(error) => {
             // Un save roto no tumba el juego.
             tracing::error!("save no cargado: {error}");
-            current.data = None;
-            loaded.write(SaveLoaded::Failed(error.to_string()));
+            if reset_on_empty {
+                if let Some(lang) = params.language.as_deref_mut() {
+                    *lang = Language::Es;
+                }
+                params.synced.0 = Language::Es;
+            } else if let Some(lang) = params.language.as_deref() {
+                params.synced.0 = *lang;
+            }
+            params.current.data = None;
+            params.loaded.write(SaveLoaded::Failed(error.to_string()));
         }
     }
 }
 
-fn load_save_on_startup(
-    settings: Res<SaveSettings>,
-    mut current: ResMut<CurrentSave>,
-    mut modifiers: Option<ResMut<PlayerModifiers>>,
-    mut loaded: MessageWriter<SaveLoaded>,
-) {
-    apply_loaded_save(&settings, &mut current, &mut modifiers, &mut loaded);
+fn load_save_on_startup(mut params: LoadSaveParams) {
+    apply_loaded_save(&mut params, false);
 }
 
-fn track_game_events_for_save(
-    mut completed: MessageReader<DimensionCompleted>,
-    mut unlocked: MessageReader<EchoUnlocked>,
-    mut failed: MessageReader<DimensionFailed>,
-    time: Option<Res<Time>>,
-    app_state: Option<Res<State<AppState>>>,
-    mut current: ResMut<CurrentSave>,
-    mut requests: MessageWriter<SaveRequested>,
-) {
-    if let Some(time) = time
-        && app_state
+#[derive(bevy::ecs::system::SystemParam)]
+struct TrackSaveEventsParams<'w, 's> {
+    completed: MessageReader<'w, 's, DimensionCompleted>,
+    unlocked: MessageReader<'w, 's, EchoUnlocked>,
+    failed: MessageReader<'w, 's, DimensionFailed>,
+    time: Option<Res<'w, Time>>,
+    app_state: Option<Res<'w, State<AppState>>>,
+    language: Option<Res<'w, Language>>,
+    synced: ResMut<'w, SyncedLanguage>,
+    current: ResMut<'w, CurrentSave>,
+    requests: MessageWriter<'w, SaveRequested>,
+}
+
+fn track_game_events_for_save(mut params: TrackSaveEventsParams) {
+    if let Some(time) = params.time
+        && params
+            .app_state
             .as_ref()
             .is_some_and(|state| *state.get() == AppState::InGame)
-        && let Some(data) = current.data.as_mut()
+        && let Some(data) = params.current.data.as_mut()
     {
         data.playtime_seconds += time.delta_secs_f64();
     }
 
-    let completed_events: Vec<DimensionCompleted> = completed.read().cloned().collect();
-    let unlocked_events: Vec<EchoUnlocked> = unlocked.read().cloned().collect();
-    let has_failed = !failed.is_empty();
-    for _ in failed.read() {}
+    let completed_events: Vec<DimensionCompleted> = params.completed.read().cloned().collect();
+    let unlocked_events: Vec<EchoUnlocked> = params.unlocked.read().cloned().collect();
+    let has_failed = !params.failed.is_empty();
+    for _ in params.failed.read() {}
+    let language_changed = params
+        .language
+        .as_deref()
+        .is_some_and(|lang| *lang != params.synced.0);
 
-    if completed_events.is_empty() && unlocked_events.is_empty() && !has_failed {
+    if completed_events.is_empty() && unlocked_events.is_empty() && !has_failed && !language_changed
+    {
         return;
     }
 
-    let data = current.data.get_or_insert_with(empty_save);
-    let mut dirty = has_failed;
+    let data = params.current.data.get_or_insert_with(empty_save);
+    let mut dirty = has_failed || language_changed;
+
+    if let Some(lang) = params.language.as_deref() {
+        data.language = *lang;
+        params.synced.0 = *lang;
+    }
 
     for done in completed_events {
         let dim_id = done.dimension.id();
@@ -368,7 +437,7 @@ fn track_game_events_for_save(
     }
 
     if dirty {
-        requests.write(SaveRequested(data.clone()));
+        params.requests.write(SaveRequested(data.clone()));
     }
 }
 
@@ -376,9 +445,11 @@ fn handle_save_requests(
     mut requests: MessageReader<SaveRequested>,
     settings: Res<SaveSettings>,
     mut current: ResMut<CurrentSave>,
+    mut synced: ResMut<SyncedLanguage>,
 ) {
     for request in requests.read() {
         current.data = Some(request.0.clone());
+        synced.0 = request.0.language;
         if !settings.enabled {
             continue;
         }
@@ -391,22 +462,16 @@ fn handle_save_requests(
     }
 }
 
-fn handle_load_requests(
-    mut initialized: Local<bool>,
-    settings: Res<SaveSettings>,
-    mut current: ResMut<CurrentSave>,
-    mut modifiers: Option<ResMut<PlayerModifiers>>,
-    mut loaded: MessageWriter<SaveLoaded>,
-) {
+fn handle_load_requests(mut initialized: Local<bool>, mut params: LoadSaveParams) {
     // En el primer frame, `Startup` ya cargó el save; evitar doble lectura.
     if !*initialized {
         *initialized = true;
         return;
     }
-    if !settings.is_changed() {
+    if !params.settings.is_changed() {
         return;
     }
-    apply_loaded_save(&settings, &mut current, &mut modifiers, &mut loaded);
+    apply_loaded_save(&mut params, true);
 }
 
 fn publish_save_available_on_menu(

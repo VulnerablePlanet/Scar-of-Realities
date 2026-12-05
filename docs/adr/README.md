@@ -11,3 +11,6 @@
 | [0007](0007-pipeline-de-arte.md) | Pipeline Blender -> glTF -> Bevy con Skein | aceptado | 2026-11-26 |
 | [0008](0008-render-y-spikes.md) | Render de pruebas y spikes | propuesto | 2026-11-26 |
 | [0009](0009-ia-corredores-fsm.md) | Máquina de estados (FSM) para IA de corredores | aceptado | 2026-11-26 |
+| [0010](0010-audio-backend-y-mezcla.md) | Backend de audio, streaming y política de mezcla | aceptado | 2026-11-29 |
+| [0011](0011-matriz-de-plataformas.md) | Matriz de plataformas (escritorio y móvil) | aceptado | 2026-12-03 |
+| [0012](0012-localizacion-es-en.md) | Localización es/en por claves estables y actualización en caliente | aceptado | 2026-12-04 |

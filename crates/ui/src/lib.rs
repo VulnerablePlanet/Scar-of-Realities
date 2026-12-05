@@ -1,10 +1,11 @@
 //! UI del juego: HUD y pantallas.
 //!
 //! Reglas:
-//! - La UI nunca lee resources internos de una dimensiÃ³n: se alimenta de
+//! - La UI nunca lee resources internos de una dimensión: se alimenta de
 //!   `Messages` del dominio (`DimensionCompleted`, `EchoUnlocked`).
 //! - Todo nodo se marca con `DespawnOnExit` del estado en el que vive.
-//! - La tipografÃ­a usa la fuente por defecto de Bevy (`default_font`).
+//! - La tipografía usa la fuente por defecto de Bevy (`default_font`).
+//! - Todos los textos visibles usan claves de `scar_core::localization::StringId`.
 
 pub mod menus;
 pub mod settings;
@@ -12,17 +13,23 @@ pub mod settings;
 use bevy::prelude::*;
 use bevy::state::state_scoped::DespawnOnExit;
 use scar_core::input::{PlayerAction, PlayerActions};
-use scar_core::messages::{DimensionCompleted, DockPrompt, EchoUnlocked};
-use scar_core::states::{AppState, InGameState};
+use scar_core::localization::{Language, StringId, detect_system_language, tr, tr_args};
+use scar_core::messages::{DimensionCompleted, DockPrompt, EchoId, EchoUnlocked};
+use scar_core::states::{AppState, CurrentDimension, InGameState};
 
 pub struct UiPlugin;
 
 impl Plugin for UiPlugin {
     fn build(&self, app: &mut App) {
+        if !app.world().contains_resource::<Language>() {
+            app.insert_resource(detect_system_language());
+        }
         app.init_resource::<EndingState>()
+            .init_resource::<ActiveDockPrompt>()
             .add_systems(OnEnter(AppState::InGame), spawn_hud)
             .add_systems(OnEnter(InGameState::Hub), spawn_hub_prompt)
             .add_plugins(menus::MenusPlugin)
+            .add_systems(Update, sync_localized_texts)
             .add_systems(
                 Update,
                 (
@@ -36,6 +43,26 @@ impl Plugin for UiPlugin {
             );
     }
 }
+
+/// Marca un nodo [`Text`] con su clave fija para actualizarlo en caliente al cambiar [`Language`].
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LocalizedText(pub StringId);
+
+fn sync_localized_texts(language: Res<Language>, mut texts: Query<(&LocalizedText, &mut Text)>) {
+    if !language.is_changed() {
+        return;
+    }
+    for (localized, mut text) in &mut texts {
+        let translated = tr(*language, localized.0);
+        if **text != translated {
+            **text = translated.to_string();
+        }
+    }
+}
+
+/// Último estado del aviso de entrada a dimensión para re-traducirlo en caliente.
+#[derive(Resource, Debug, Default, Clone)]
+struct ActiveDockPrompt(Option<DockPrompt>);
 
 /// El final del juego se muestra una vez y espera confirmación.
 #[derive(Resource, Debug, Default)]
@@ -51,6 +78,7 @@ fn show_ending(
     mut commands: Commands,
     mut completed: MessageReader<scar_core::messages::GameCompleted>,
     mut ending: ResMut<EndingState>,
+    language: Res<Language>,
 ) {
     if ending.visible || completed.read().count() == 0 {
         return;
@@ -76,13 +104,15 @@ fn show_ending(
         ))
         .with_children(|parent| {
             parent.spawn((
-                Text::new("Las diez realidades vuelven a latir"),
+                LocalizedText(StringId::EndingHeadline),
+                Text::new(tr(*language, StringId::EndingHeadline)),
                 font.clone(),
                 TextColor(Color::srgb(0.5, 1.0, 0.8)),
             ));
             let (small, _) = text_style(22.0);
             parent.spawn((
-                Text::new("Enter para volver al menú"),
+                LocalizedText(StringId::EndingReturnPrompt),
+                Text::new(tr(*language, StringId::EndingReturnPrompt)),
                 small,
                 TextColor(Color::srgb(0.8, 0.8, 0.9)),
             ));
@@ -104,9 +134,48 @@ fn ending_input(
 #[derive(Component)]
 struct HudText;
 
+#[derive(Debug, Clone, Copy)]
+enum ToastKind {
+    Completed(CurrentDimension),
+    Abandoned(CurrentDimension),
+    Echo(EchoId),
+}
+
+impl ToastKind {
+    fn render(self, language: Language) -> String {
+        match self {
+            ToastKind::Completed(dimension) => {
+                let dim = format!("{dimension:?}");
+                tr_args(
+                    language,
+                    StringId::ToastDimensionCompleted,
+                    &[("dim", &dim)],
+                )
+            }
+            ToastKind::Abandoned(dimension) => {
+                let dim = format!("{dimension:?}");
+                tr_args(
+                    language,
+                    StringId::ToastDimensionAbandoned,
+                    &[("dim", &dim)],
+                )
+            }
+            ToastKind::Echo(echo) => {
+                let echo_name = format!("{echo:?}");
+                tr_args(
+                    language,
+                    StringId::ToastEchoUnlocked,
+                    &[("echo", &echo_name)],
+                )
+            }
+        }
+    }
+}
+
 /// Mensaje breve en pantalla (p. ej. "Eco desbloqueado").
 #[derive(Component)]
 struct Toast {
+    kind: ToastKind,
     timer: Timer,
 }
 
@@ -138,7 +207,12 @@ fn spawn_hud(mut commands: Commands) {
     ));
 }
 
-fn spawn_hub_prompt(mut commands: Commands) {
+fn spawn_hub_prompt(
+    mut commands: Commands,
+    language: Res<Language>,
+    mut active_dock: ResMut<ActiveDockPrompt>,
+) {
+    active_dock.0 = None;
     let (font, color) = text_style(24.0);
     commands.spawn((
         Name::new("hub_prompt"),
@@ -148,7 +222,8 @@ fn spawn_hub_prompt(mut commands: Commands) {
             left: px(24),
             ..default()
         },
-        Text::new("WASD mover  Q/E subir-bajar  Enter entrar a la dimensiÃ³n"),
+        LocalizedText(StringId::HubControlsPrompt),
+        Text::new(tr(*language, StringId::HubControlsPrompt)),
         font,
         color,
         DespawnOnExit(InGameState::Hub),
@@ -172,27 +247,40 @@ fn spawn_hub_prompt(mut commands: Commands) {
     ));
 }
 
-/// Texto del aviso de entrada a dimensiÃ³n.
+/// Texto del aviso de entrada a dimensión.
 #[derive(Component)]
 struct DockPromptText;
 
 /// Muestra el planeta al alcance. La UI no lee `DockTarget` del Hub: recibe el mensaje.
 fn update_dock_prompt(
     mut prompts: MessageReader<DockPrompt>,
+    language: Res<Language>,
+    mut active_dock: ResMut<ActiveDockPrompt>,
     mut text: Query<&mut Text, With<DockPromptText>>,
 ) {
-    let Some(prompt) = prompts.read().last() else {
+    let mut updated = false;
+    if let Some(prompt) = prompts.read().last() {
+        active_dock.0 = Some(prompt.clone());
+        updated = true;
+    }
+    if !updated && !language.is_changed() {
+        return;
+    }
+    let Some(prompt) = active_dock.0.as_ref() else {
         return;
     };
     let Ok(mut text) = text.single_mut() else {
         return;
     };
     **text = match (prompt.dimension, prompt.locked) {
-        (Some(dimension), true) => format!(
-            "{:?} está en un anillo cerrado: completa 2 dimensiones del anillo anterior",
-            dimension
-        ),
-        (Some(dimension), false) => format!("Enter para entrar a {:?}", dimension),
+        (Some(dimension), true) => {
+            let dim = format!("{dimension:?}");
+            tr_args(*language, StringId::DockPromptLocked, &[("dim", &dim)])
+        }
+        (Some(dimension), false) => {
+            let dim = format!("{dimension:?}");
+            tr_args(*language, StringId::DockPromptReady, &[("dim", &dim)])
+        }
         (None, _) => String::new(),
     };
 }
@@ -200,21 +288,25 @@ fn update_dock_prompt(
 fn update_hud(
     mut hud: Query<&mut Text, With<HudText>>,
     game: Res<State<InGameState>>,
-    dimension: Option<Res<State<scar_core::states::CurrentDimension>>>,
+    dimension: Option<Res<State<CurrentDimension>>>,
     actions: Res<PlayerActions>,
+    language: Res<Language>,
 ) {
     let Ok(mut text) = hud.single_mut() else {
         return;
     };
     let location = match game.get() {
-        InGameState::Hub => "Hub".to_string(),
-        InGameState::Dimension => format!(
-            "DimensiÃ³n {:?}",
-            dimension.map(|state| *state.get()).unwrap_or_default()
-        ),
+        InGameState::Hub => tr(*language, StringId::HudLocationHub).to_string(),
+        InGameState::Dimension => {
+            let dim = format!(
+                "{:?}",
+                dimension.map(|state| *state.get()).unwrap_or_default()
+            );
+            tr_args(*language, StringId::HudLocationDimension, &[("dim", &dim)])
+        }
     };
     let hint = if actions.pressed(PlayerAction::Shoot) {
-        " [disparando]"
+        tr(*language, StringId::HudShootingHint)
     } else {
         ""
     };
@@ -225,24 +317,25 @@ fn show_toast(
     mut commands: Commands,
     mut completed: MessageReader<DimensionCompleted>,
     mut unlocked: MessageReader<EchoUnlocked>,
-    mut toasts: Query<(Entity, &mut Toast)>,
+    mut toasts: Query<(Entity, &mut Toast, &mut Text)>,
+    language: Res<Language>,
     time: Res<Time>,
 ) {
-    let mut message: Option<String> = None;
+    let mut kind: Option<ToastKind> = None;
     for done in completed.read() {
-        message = Some(if done.success {
-            format!("Â¡DimensiÃ³n {:?} completada!", done.dimension)
+        kind = Some(if done.success {
+            ToastKind::Completed(done.dimension)
         } else {
-            format!("DimensiÃ³n {:?} abandonada", done.dimension)
+            ToastKind::Abandoned(done.dimension)
         });
     }
     for echo in unlocked.read() {
-        message = Some(format!("Eco desbloqueado: {:?}", echo.echo));
+        kind = Some(ToastKind::Echo(echo.echo));
     }
 
-    if let Some(message) = message {
+    if let Some(kind) = kind {
         // Un solo toast a la vez: se reemplaza el anterior.
-        for (entity, _) in &toasts {
+        for (entity, _, _) in &toasts {
             commands.entity(entity).despawn();
         }
         let (font, color) = text_style(32.0);
@@ -255,10 +348,11 @@ fn show_toast(
                 justify_content: JustifyContent::Center,
                 ..default()
             },
-            Text::new(message),
+            Text::new(kind.render(*language)),
             font,
             TextColor(Color::srgb(1.0, 0.9, 0.4)),
             Toast {
+                kind,
                 timer: Timer::from_seconds(2.5, TimerMode::Once),
             },
             DespawnOnExit(AppState::InGame),
@@ -266,7 +360,10 @@ fn show_toast(
         let _ = color;
     }
 
-    for (entity, mut toast) in &mut toasts {
+    for (entity, mut toast, mut text) in &mut toasts {
+        if language.is_changed() {
+            **text = toast.kind.render(*language);
+        }
         toast.timer.tick(time.delta());
         if toast.timer.is_finished() {
             commands.entity(entity).despawn();

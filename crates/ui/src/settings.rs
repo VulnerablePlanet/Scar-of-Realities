@@ -1,13 +1,16 @@
-//! Pantalla de ajustes de audio del menú principal.
+//! Pantalla de ajustes de audio, gráficos e idioma del menú principal.
 //!
 //! La UI no conoce el crate de audio: edita su copia local y emite
 //! [`AudioSettingsChanged`], que `scar_audio` aplica a sus canales.
 
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::state::state_scoped::DespawnOnExit;
 use scar_core::input::{PlayerAction, PlayerActions};
+use scar_core::localization::{Language, StringId, tr};
 use scar_core::messages::{AudioSettingsChanged, GraphicsQuality, GraphicsQualityChanged};
 
+use crate::LocalizedText;
 use crate::menus::{InputLatch, step_index};
 
 /// Pantalla de ajustes abierta o cerrada (independiente del menú principal).
@@ -25,26 +28,40 @@ pub enum SettingsOption {
     Sfx,
     Mute,
     Graphics,
+    Language,
     Back,
 }
 
 impl SettingsOption {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Music,
         Self::Sfx,
         Self::Mute,
         Self::Graphics,
+        Self::Language,
         Self::Back,
     ];
 
-    pub const fn label(self) -> &'static str {
+    /// Clave de traducción de la opción.
+    pub const fn string_id(self) -> StringId {
         match self {
-            SettingsOption::Music => "Música",
-            SettingsOption::Sfx => "Efectos",
-            SettingsOption::Mute => "Silenciar",
-            SettingsOption::Graphics => "Gráficos",
-            SettingsOption::Back => "Volver",
+            SettingsOption::Music => StringId::SettingsMusic,
+            SettingsOption::Sfx => StringId::SettingsSfx,
+            SettingsOption::Mute => StringId::SettingsMute,
+            SettingsOption::Graphics => StringId::SettingsGraphics,
+            SettingsOption::Language => StringId::SettingsLanguage,
+            SettingsOption::Back => StringId::SettingsBack,
         }
+    }
+
+    /// Etiqueta visible en el idioma indicado.
+    pub fn label_in(self, lang: Language) -> &'static str {
+        tr(lang, self.string_id())
+    }
+
+    /// Etiqueta visible en español.
+    pub fn label(self) -> &'static str {
+        self.label_in(Language::Es)
     }
 }
 
@@ -71,21 +88,27 @@ impl Default for MenuAudioSettings {
 }
 
 impl MenuAudioSettings {
-    /// Valor mostrado de una opción.
-    pub fn value_text(&self, option: SettingsOption) -> String {
+    /// Valor mostrado de una opción en el idioma indicado.
+    pub fn value_text_in(&self, option: SettingsOption, lang: Language) -> String {
         match option {
             SettingsOption::Music => format!("{}%", (self.music_volume * 100.0).round()),
             SettingsOption::Sfx => format!("{}%", (self.sfx_volume * 100.0).round()),
             SettingsOption::Mute => {
-                if self.muted {
-                    "Sí".to_string()
+                let id = if self.muted {
+                    StringId::ValueYes
                 } else {
-                    "No".to_string()
-                }
+                    StringId::ValueNo
+                };
+                tr(lang, id).to_string()
             }
-            SettingsOption::Graphics => self.graphics.label().to_string(),
-            SettingsOption::Back => String::new(),
+            SettingsOption::Graphics => self.graphics.label_in(lang).to_string(),
+            SettingsOption::Language | SettingsOption::Back => String::new(),
         }
+    }
+
+    /// Valor mostrado de una opción en español.
+    pub fn value_text(&self, option: SettingsOption) -> String {
+        self.value_text_in(option, Language::Es)
     }
 
     /// Aplica un cambio de ±`step` a una opción editable.
@@ -118,7 +141,7 @@ impl MenuAudioSettings {
                 };
                 true
             }
-            SettingsOption::Back => false,
+            SettingsOption::Language | SettingsOption::Back => false,
         }
     }
 
@@ -130,6 +153,24 @@ impl MenuAudioSettings {
             muted: self.muted,
         }
     }
+}
+
+/// Texto de valor mostrado en Ajustes teniendo en cuenta el idioma activo.
+pub fn setting_value_text(
+    option: SettingsOption,
+    audio: &MenuAudioSettings,
+    lang: Language,
+) -> String {
+    match option {
+        SettingsOption::Language => tr(lang, lang.name_string_id()).to_string(),
+        other => audio.value_text_in(other, lang),
+    }
+}
+
+/// Fila de una opción de ajustes.
+#[derive(Component, Debug, Clone, Copy)]
+pub struct SettingsRow {
+    pub option: SettingsOption,
 }
 
 /// Índice resaltado en la pantalla de ajustes.
@@ -156,53 +197,76 @@ pub struct SettingsLatch(InputLatch);
 /// Paso de volumen por pulsación.
 pub const VOLUME_STEP: f32 = 0.1;
 
+#[derive(SystemParam)]
+pub struct SettingsInputParams<'w> {
+    actions: Res<'w, PlayerActions>,
+    latch: ResMut<'w, SettingsLatch>,
+    selection: ResMut<'w, SettingsSelection>,
+    settings: ResMut<'w, MenuAudioSettings>,
+    language: ResMut<'w, Language>,
+    next_screen: ResMut<'w, NextState<SettingsScreen>>,
+    changed: MessageWriter<'w, AudioSettingsChanged>,
+    graphics: MessageWriter<'w, GraphicsQualityChanged>,
+}
+
 /// Entrada: flechas para navegar/ajustar, Enter para confirmar, Esc para cerrar.
-pub fn handle_settings_input(
-    actions: Res<PlayerActions>,
-    mut latch: ResMut<SettingsLatch>,
-    mut selection: ResMut<SettingsSelection>,
-    mut settings: ResMut<MenuAudioSettings>,
-    mut next_screen: ResMut<NextState<SettingsScreen>>,
-    mut changed: MessageWriter<AudioSettingsChanged>,
-    mut graphics: MessageWriter<GraphicsQualityChanged>,
-) {
-    let nav = latch.0.poll_edges(&actions);
+pub fn handle_settings_input(mut params: SettingsInputParams) {
+    let nav = params.latch.0.poll_edges(&params.actions);
     if nav.up {
-        step_index(&mut selection.index, SettingsOption::ALL.len(), -1);
+        step_index(&mut params.selection.index, SettingsOption::ALL.len(), -1);
     }
     if nav.down {
-        step_index(&mut selection.index, SettingsOption::ALL.len(), 1);
+        step_index(&mut params.selection.index, SettingsOption::ALL.len(), 1);
     }
-    let option = SettingsOption::ALL[selection.index.min(SettingsOption::ALL.len() - 1)];
+    let option = SettingsOption::ALL[params.selection.index.min(SettingsOption::ALL.len() - 1)];
     let mut dirty = false;
     if nav.left {
-        dirty |= settings.adjust(option, -VOLUME_STEP);
+        if option == SettingsOption::Language {
+            *params.language = params.language.next();
+        } else {
+            dirty |= params.settings.adjust(option, -VOLUME_STEP);
+        }
     }
     if nav.right {
-        dirty |= settings.adjust(option, VOLUME_STEP);
+        if option == SettingsOption::Language {
+            *params.language = params.language.next();
+        } else {
+            dirty |= params.settings.adjust(option, VOLUME_STEP);
+        }
     }
     if nav.confirm {
         match option {
-            SettingsOption::Back => next_screen.set(SettingsScreen::Closed),
-            other => dirty |= settings.adjust(other, VOLUME_STEP),
+            SettingsOption::Back => params.next_screen.set(SettingsScreen::Closed),
+            SettingsOption::Language => *params.language = params.language.next(),
+            other => dirty |= params.settings.adjust(other, VOLUME_STEP),
         }
     }
     // Esc cierra: se reutiliza la acción de pausa como "atrás".
-    if actions.just_pressed(PlayerAction::Pause) {
-        next_screen.set(SettingsScreen::Closed);
+    if params.actions.just_pressed(PlayerAction::Pause) {
+        params.next_screen.set(SettingsScreen::Closed);
     }
     if dirty {
-        changed.write(settings.to_message());
+        params.changed.write(params.settings.to_message());
         // La calidad gráfica viaja en su propio mensaje: la UI no conoce el estilo.
-        graphics.write(GraphicsQualityChanged {
-            quality: settings.graphics,
+        params.graphics.write(GraphicsQualityChanged {
+            quality: params.settings.graphics,
         });
     }
 }
 
 /// Construye el árbol de la pantalla de ajustes (función aparte para testearla
 /// sin ventana).
-pub fn spawn_settings_screen(mut commands: Commands, settings: Res<MenuAudioSettings>) {
+pub fn spawn_settings_screen(
+    mut commands: Commands,
+    settings: Res<MenuAudioSettings>,
+    language: Res<Language>,
+    actions: Res<PlayerActions>,
+    mut selection: ResMut<SettingsSelection>,
+    mut latch: ResMut<SettingsLatch>,
+) {
+    selection.index = 0;
+    latch.0 = InputLatch::from_actions(&actions);
+
     commands
         .spawn((
             Name::new("settings_screen"),
@@ -220,7 +284,8 @@ pub fn spawn_settings_screen(mut commands: Commands, settings: Res<MenuAudioSett
         ))
         .with_children(|parent| {
             parent.spawn((
-                Text::new("AJUSTES"),
+                LocalizedText(StringId::SettingsTitle),
+                Text::new(tr(*language, StringId::SettingsTitle)),
                 TextFont {
                     font_size: 40.0.into(),
                     ..default()
@@ -230,6 +295,7 @@ pub fn spawn_settings_screen(mut commands: Commands, settings: Res<MenuAudioSett
             for option in SettingsOption::ALL {
                 parent
                     .spawn((
+                        SettingsRow { option },
                         Node {
                             min_width: px(360),
                             justify_content: JustifyContent::SpaceBetween,
@@ -241,7 +307,7 @@ pub fn spawn_settings_screen(mut commands: Commands, settings: Res<MenuAudioSett
                     .with_children(|row| {
                         row.spawn((
                             SettingsLabelText { option },
-                            Text::new(option.label()),
+                            Text::new(option.label_in(*language)),
                             TextFont {
                                 font_size: 26.0.into(),
                                 ..default()
@@ -250,7 +316,7 @@ pub fn spawn_settings_screen(mut commands: Commands, settings: Res<MenuAudioSett
                         ));
                         row.spawn((
                             SettingsValueText { option },
-                            Text::new(settings.value_text(option)),
+                            Text::new(setting_value_text(option, &settings, *language)),
                             TextFont {
                                 font_size: 26.0.into(),
                                 ..default()
@@ -260,7 +326,8 @@ pub fn spawn_settings_screen(mut commands: Commands, settings: Res<MenuAudioSett
                     });
             }
             parent.spawn((
-                Text::new("Flechas: elegir y ajustar · Enter: confirmar · Esc: volver"),
+                LocalizedText(StringId::SettingsFooterHint),
+                Text::new(tr(*language, StringId::SettingsFooterHint)),
                 TextFont {
                     font_size: 18.0.into(),
                     ..default()
@@ -270,39 +337,37 @@ pub fn spawn_settings_screen(mut commands: Commands, settings: Res<MenuAudioSett
         });
 }
 
-/// Repinta selección y valores.
+/// Repinta selección, etiquetas traducidas y valores.
 pub fn render_settings(
     selection: Res<SettingsSelection>,
     settings: Res<MenuAudioSettings>,
-    mut labels: Query<(Entity, &SettingsLabelText, &mut TextColor)>,
+    language: Res<Language>,
+    mut labels: Query<(&SettingsLabelText, &mut Text, &mut TextColor)>,
     mut values: Query<(&SettingsValueText, &mut Text), Without<SettingsLabelText>>,
-    mut backgrounds: Query<(&ChildOf, &mut BackgroundColor)>,
+    mut rows: Query<(&SettingsRow, &mut BackgroundColor)>,
 ) {
     let selected = SettingsOption::ALL[selection.index.min(SettingsOption::ALL.len() - 1)];
-    let mut selected_row = None;
-    for (entity, label, mut color) in &mut labels {
+    for (label, mut text, mut color) in &mut labels {
         let is_selected = label.option == selected;
+        let expected = label.option.label_in(*language);
+        if **text != expected {
+            **text = expected.to_string();
+        }
         *color = if is_selected {
             TextColor(Color::WHITE)
         } else {
             TextColor(Color::srgb(0.7, 0.7, 0.8))
         };
-        if is_selected {
-            selected_row = Some(entity);
-        }
     }
     for (value, mut text) in &mut values {
-        **text = settings.value_text(value.option);
+        **text = setting_value_text(value.option, &settings, *language);
     }
-    // Resalta la fila seleccionada.
-    if let Some(row) = selected_row {
-        for (parent, mut background) in &mut backgrounds {
-            if parent.parent() == row {
-                *background = BackgroundColor(Color::srgba(0.3, 0.2, 0.45, 0.6));
-            } else {
-                *background = BackgroundColor(Color::NONE);
-            }
-        }
+    for (row, mut background) in &mut rows {
+        *background = if row.option == selected {
+            BackgroundColor(Color::srgba(0.3, 0.2, 0.45, 0.6))
+        } else {
+            BackgroundColor(Color::NONE)
+        };
     }
 }
 
@@ -352,5 +417,39 @@ mod tests {
         let before = settings.clone();
         assert!(!settings.adjust(SettingsOption::Back, 1.0));
         assert_eq!(settings, before);
+    }
+
+    #[test]
+    fn setting_value_text_translates_values_and_language() {
+        let mut settings = MenuAudioSettings::default();
+        assert_eq!(
+            setting_value_text(SettingsOption::Mute, &settings, Language::Es),
+            "No"
+        );
+        settings.muted = true;
+        assert_eq!(
+            setting_value_text(SettingsOption::Mute, &settings, Language::Es),
+            "Sí"
+        );
+        assert_eq!(
+            setting_value_text(SettingsOption::Mute, &settings, Language::En),
+            "Yes"
+        );
+        assert_eq!(
+            setting_value_text(SettingsOption::Graphics, &settings, Language::Es),
+            "Media"
+        );
+        assert_eq!(
+            setting_value_text(SettingsOption::Graphics, &settings, Language::En),
+            "Medium"
+        );
+        assert_eq!(
+            setting_value_text(SettingsOption::Language, &settings, Language::Es),
+            "Español"
+        );
+        assert_eq!(
+            setting_value_text(SettingsOption::Language, &settings, Language::En),
+            "English"
+        );
     }
 }

@@ -4,11 +4,12 @@ use bevy::app::AppExit;
 use bevy::prelude::*;
 use bevy::state::app::StatesPlugin;
 use scar_core::input::{PlayerAction, PlayerActions};
+use scar_core::localization::Language;
 use scar_core::messages::{DimensionCompleted, DockPrompt, EchoUnlocked, SaveAvailable};
 use scar_core::states::{AppState, CurrentDimension, InGameState};
 use scar_ui::UiPlugin;
 use scar_ui::menus::{MainMenuOption, MainMenuSelection, PauseMenuOption, PauseState};
-use scar_ui::settings::{MenuAudioSettings, SettingsScreen};
+use scar_ui::settings::{MenuAudioSettings, SettingsOption, SettingsScreen, SettingsSelection};
 use std::time::Duration;
 
 fn headless_app() -> App {
@@ -20,6 +21,7 @@ fn headless_app() -> App {
         ))
         .init_resource::<Time>()
         .init_resource::<PlayerActions>()
+        .insert_resource(Language::Es)
         .add_message::<DimensionCompleted>()
         .add_message::<EchoUnlocked>()
         .add_message::<DockPrompt>()
@@ -397,5 +399,128 @@ fn ending_screen_appears_once_and_returns_to_menu() {
     assert_eq!(
         *app.world().resource::<State<AppState>>().get(),
         AppState::Menu
+    );
+}
+
+fn all_texts(app: &mut App) -> Vec<String> {
+    app.world_mut()
+        .query::<&Text>()
+        .iter(app.world())
+        .map(|text| text.0.clone())
+        .collect()
+}
+
+#[test]
+fn hot_language_switch_in_settings_updates_settings_and_main_menu_immediately() {
+    let mut app = headless_app();
+    goto(&mut app, AppState::Menu);
+
+    let initial_menu = all_texts(&mut app);
+    assert!(initial_menu.iter().any(|t| t.contains("Jugar")));
+    assert!(initial_menu.iter().any(|t| t.contains("Ajustes")));
+    assert!(initial_menu.iter().any(|t| t.contains("Salir")));
+
+    // Abrir Ajustes (índice 1 sin save).
+    tap_action(&mut app, PlayerAction::MoveBack);
+    tap_action(&mut app, PlayerAction::Interact);
+    assert_eq!(
+        *app.world().resource::<State<SettingsScreen>>().get(),
+        SettingsScreen::Open
+    );
+
+    let settings_es = all_texts(&mut app);
+    assert!(settings_es.iter().any(|t| t == "AJUSTES"));
+    assert!(settings_es.iter().any(|t| t == "Idioma"));
+    assert!(settings_es.iter().any(|t| t == "Español"));
+
+    // Navegar hasta SettingsOption::Language.
+    let lang_index = SettingsOption::ALL
+        .iter()
+        .position(|opt| *opt == SettingsOption::Language)
+        .expect("opción Idioma");
+    for _ in 0..lang_index {
+        tap_action(&mut app, PlayerAction::MoveBack);
+    }
+    assert_eq!(
+        app.world().resource::<SettingsSelection>().index,
+        lang_index
+    );
+
+    // Cambiar a inglés en caliente.
+    tap_action(&mut app, PlayerAction::MoveRight);
+    assert_eq!(*app.world().resource::<Language>(), Language::En);
+
+    let texts_en = all_texts(&mut app);
+    assert!(texts_en.iter().any(|t| t == "SETTINGS"), "{texts_en:?}");
+    assert!(texts_en.iter().any(|t| t == "Music"), "{texts_en:?}");
+    assert!(texts_en.iter().any(|t| t == "Language"), "{texts_en:?}");
+    assert!(texts_en.iter().any(|t| t == "English"), "{texts_en:?}");
+    assert!(texts_en.iter().any(|t| t == "Back"), "{texts_en:?}");
+    assert!(texts_en.iter().any(|t| t.contains("Play")), "{texts_en:?}");
+    assert!(texts_en.iter().any(|t| t.contains("Quit")), "{texts_en:?}");
+
+    // Cambiar de nuevo a español en caliente.
+    tap_action(&mut app, PlayerAction::MoveRight);
+    assert_eq!(*app.world().resource::<Language>(), Language::Es);
+    let texts_es_again = all_texts(&mut app);
+    assert!(texts_es_again.iter().any(|t| t == "AJUSTES"));
+    assert!(texts_es_again.iter().any(|t| t == "Español"));
+    assert!(texts_es_again.iter().any(|t| t.contains("Jugar")));
+}
+
+#[test]
+fn hot_language_switch_updates_hud_prompts_toasts_and_pause_menu() {
+    let mut app = headless_app();
+    goto(&mut app, AppState::InGame);
+
+    app.world_mut().write_message(DockPrompt {
+        dimension: Some(CurrentDimension::Dim08),
+        locked: true,
+    });
+    app.world_mut().write_message(EchoUnlocked {
+        echo: scar_core::messages::EchoId::Dash,
+    });
+    app.update();
+
+    tap_action(&mut app, PlayerAction::Pause);
+    assert_eq!(
+        *app.world().resource::<State<PauseState>>().get(),
+        PauseState::Paused
+    );
+
+    let texts_es = all_texts(&mut app);
+    assert!(texts_es.iter().any(|t| t == "PAUSA"));
+    assert!(texts_es.iter().any(|t| t.contains("Reanudar")));
+    assert!(texts_es.iter().any(|t| t.contains("anillo cerrado")));
+    assert!(
+        texts_es
+            .iter()
+            .any(|t| t.contains("Eco desbloqueado: Dash"))
+    );
+
+    *app.world_mut().resource_mut::<Language>() = Language::En;
+    app.update();
+
+    let texts_en = all_texts(&mut app);
+    assert!(texts_en.iter().any(|t| t == "PAUSED"), "{texts_en:?}");
+    assert!(
+        texts_en.iter().any(|t| t.contains("Resume")),
+        "{texts_en:?}"
+    );
+    assert!(
+        texts_en.iter().any(|t| t.contains("Return to menu")),
+        "{texts_en:?}"
+    );
+    assert!(
+        texts_en.iter().any(|t| t.contains("locked ring")),
+        "{texts_en:?}"
+    );
+    assert!(
+        texts_en.iter().any(|t| t.contains("Echo unlocked: Dash")),
+        "{texts_en:?}"
+    );
+    assert!(
+        texts_en.iter().any(|t| t.contains("WASD move")),
+        "{texts_en:?}"
     );
 }
