@@ -83,7 +83,7 @@ perspectiva/rejilla), que aún no tienen dimensión propia implementada.
 
 | Entregable | Estado | Evidencia |
 |---|---|---|
-| Sigilo: cono de visión, cobertura (segmento-AABB), medidor de detección | hecho | `crates/kits/stealth` (6 tests) |
+| Sigilo: patrulla (`Patrol`), cono de visión, cobertura (segmento-AABB), escalada de alerta (`Calm` -> `Suspicious` -> `Alert`) y reinicio | hecho | `crates/kits/stealth` (10 tests) |
 | Ritmo: chart, ventanas de acierto, combo, precisión, expiración de notas | hecho | `crates/kits/rhythm` (7 tests) |
 
 El reloj de la canción NO está en el kit: la dimensión de ritmo le pasa la posición
@@ -116,8 +116,13 @@ solo existe con un dispositivo de audio real.
 
 | Entregable | Estado | Evidencia |
 |---|---|---|
-| Dimensión 5: jugador, 2 guardias con conos, 3 coberturas, meta | hecho (prototipo) | `crates/dims/dim_05` (4 tests) |
-| Fallo al ser descubierto / éxito al llegar a la meta | hecho | tests `being_detected_fails_the_dimension`, `reaching_goal_completes` |
+| Dimensión 5: jugador, 2 zonas con 7 coberturas (`CoverZone`), 3 guardias patrullando con conos visuales (`GuardVisionCone`), meta | hecho | `crates/dims/dim_05` (5 tests) |
+| Escalada de alerta (`Calm` -> `Suspicious` -> `Alert`), reinicio en sitio con contador de intentos y emisión única de `DimensionCompleted` | hecho | tests `vision_cone_material_changes_with_alert_state`, `detection_escalates_and_resets_attempt_without_leaving_dimension`, `reaching_goal_emits_dimension_completed_once`, `leaving_releases_assets_and_despawns_entities` |
+
+### Profundización de la dimensión 5 y del kit de sigilo
+
+- **Kit de sigilo (`crates/kits/stealth`, 10 tests)**: incorpora el componente `Patrol` validado con `Result<Patrol, StealthError>` (rechaza rutas vacías o velocidades no válidas) que orienta `facing` y la rotación yaw en XZ (`facing_yaw_rotation`, evitando la inversión de eje a 180° de `from_rotation_arc`) hacia cada punto de ruta. La máquina de estados `AlertState` escala de `Calm` a `Suspicious` (`detection > SUSPICIOUS_THRESHOLD`, `0.5`) y a `Alert` (`detection >= ALERT_THRESHOLD`, `1.0`), persigue la última posición conocida del jugador en `Alert` y vuelve a `Calm` tras `ALERT_COOLDOWN_SECS` (`3.0` s) sin línea de visión; al alcanzar `CAPTURE_RADIUS` (`1.15`), activa `StealthState::detected` con latch `|=` para no perder el evento entre `FixedUpdate` y `Update`. Incluye resolución de colisión XZ contra `Cover` (`resolve_xz_aabb`) y reinicio reutilizable (`reset_stealth` / `reset_guards_and_state`).
+- **Dimensión 5 (`crates/dims/dim_05`, 5 tests)**: nivel jugable dividido en dos zonas con cobertura (`CoverZone(1)` Patio Sur y `CoverZone(2)` Santuario Norte, 7 bloques `Cover` separados por barrera central), 3 guardias con rutas de patrulla diferenciadas y conos de visión translúcidos (`GuardVisionCone` sobre sector circular unitario instanciado mediante `vision_cone_mesh`) que cambian de material según `AlertState` (verde azulado en `Calm`, ámbar en `Suspicious`, rojo en `Alert`). Al ser descubierto se reinician jugador, guardias, patrullas y estado de sigilo dentro de `CurrentDimension::Dim05` incrementando `Dim05Run::attempts` (visible en `Dim05HudText` en `es`/`en`) sin salir al Hub; al alcanzar `GOAL` se emite `DimensionCompleted` una sola vez y al salir se liberan `Dim05Assets` y todas las entidades marcadas con `DespawnOnExit(InGameState::Dimension)`.
 
 ## Octavo slice: dimensión 7 (puzle de rejilla deslizante)
 
