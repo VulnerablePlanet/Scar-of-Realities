@@ -77,13 +77,23 @@ impl GraphicsQuality {
         }
     }
 
+    /// Clave de traducción del nivel gráfico.
+    pub const fn string_id(self) -> crate::localization::StringId {
+        match self {
+            GraphicsQuality::Low => crate::localization::StringId::QualityLow,
+            GraphicsQuality::Medium => crate::localization::StringId::QualityMedium,
+            GraphicsQuality::High => crate::localization::StringId::QualityHigh,
+        }
+    }
+
+    /// Etiqueta visible en el idioma indicado.
+    pub fn label_in(self, lang: crate::localization::Language) -> &'static str {
+        crate::localization::tr(lang, self.string_id())
+    }
+
     /// Etiqueta visible en español.
     pub fn label(self) -> &'static str {
-        match self {
-            GraphicsQuality::Low => "Baja",
-            GraphicsQuality::Medium => "Media",
-            GraphicsQuality::High => "Alta",
-        }
+        self.label_in(crate::localization::Language::Es)
     }
 }
 

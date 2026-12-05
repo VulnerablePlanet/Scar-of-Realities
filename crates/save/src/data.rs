@@ -8,11 +8,14 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
 use scar_core::input::KeyBindings;
+use scar_core::localization::Language;
 use scar_core::messages::EchoId;
 use scar_core::states::DimensionId;
 
 /// Versión actual del formato del save.
-pub const CURRENT_SCHEMA: u32 = 2;
+///
+/// Historial: 1 = inicial · 2 = controles reasignables · 3 = idioma.
+pub const CURRENT_SCHEMA: u32 = 3;
 
 /// Contenido completo de un save.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, Resource)]
@@ -26,6 +29,8 @@ pub struct SaveData {
     pub playtime_seconds: f64,
     /// Controles personalizados del jugador (migrados a valores por defecto en v1 -> v2).
     pub bindings: KeyBindings,
+    /// Idioma elegido por el jugador (migrado a `Language::Es` en v2 -> v3).
+    pub language: Language,
 }
 
 impl SaveData {

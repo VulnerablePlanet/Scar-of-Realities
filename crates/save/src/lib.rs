@@ -12,6 +12,7 @@
 
 use bevy::prelude::*;
 use scar_core::input::KeyBindings;
+use scar_core::localization::{Language, detect_system_language};
 use scar_core::messages::{
     DimensionCompleted, DimensionFailed, EchoUnlocked, PlayerModifiers, SaveAvailable,
 };
@@ -56,6 +57,7 @@ struct SaveDataV1 {
     dimensions: Vec<DimensionProgress>,
     playtime_seconds: f64,
     bindings: KeyBindings,
+    language: Language,
 }
 
 /// Migración del esquema 1 al esquema 2: añade `bindings` con controles por defecto.
@@ -69,22 +71,55 @@ pub fn migrate_1_to_2(text: &str) -> Result<String, SaveError> {
         dimensions: old.dimensions,
         playtime_seconds: old.playtime_seconds,
         bindings: old.bindings,
+        language: old.language,
+    };
+    ron::ser::to_string_pretty(&upgraded, ron::ser::PrettyConfig::default())
+        .map_err(|error| SaveError::Corrupt(error.to_string()))
+}
+
+/// Forma congelada de un save en esquema 2 (antes del idioma) para migrarlo.
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct SaveDataV2 {
+    player: PlayerState,
+    echoes: EchoSet,
+    dimensions: Vec<DimensionProgress>,
+    playtime_seconds: f64,
+    bindings: KeyBindings,
+}
+
+/// Migración del esquema 2 al 3: añade `language` (por defecto español).
+pub fn migrate_2_to_3(text: &str) -> Result<String, SaveError> {
+    let old: SaveDataV2 =
+        ron::from_str(text).map_err(|error| SaveError::Corrupt(error.to_string()))?;
+    let upgraded = SaveData {
+        schema_version: 3,
+        player: old.player,
+        echoes: old.echoes,
+        dimensions: old.dimensions,
+        playtime_seconds: old.playtime_seconds,
+        bindings: old.bindings,
+        language: Language::Es,
     };
     ron::ser::to_string_pretty(&upgraded, ron::ser::PrettyConfig::default())
         .map_err(|error| SaveError::Corrupt(error.to_string()))
 }
 
 /// Migraciones registradas: índice `i` migra de la versión `i + 1` a la `i + 2`.
-pub const MIGRATIONS: &[Migration] = &[migrate_1_to_2];
+pub const MIGRATIONS: &[Migration] = &[migrate_1_to_2, migrate_2_to_3];
 
 pub struct SavePlugin;
 
 impl Plugin for SavePlugin {
     fn build(&self, app: &mut App) {
+        if !app.world().contains_resource::<Language>() {
+            app.insert_resource(detect_system_language());
+        }
         app.init_resource::<SaveSettings>()
             .init_resource::<CurrentSave>()
             .init_resource::<KeyBindings>()
             .init_resource::<SyncedKeyBindings>()
+            .init_resource::<SyncedLanguage>()
             .add_message::<SaveRequested>()
             .add_message::<SaveLoaded>()
             .add_message::<SaveAvailable>()
@@ -195,6 +230,10 @@ pub struct CurrentSave {
 /// Última versión de [`KeyBindings`] sincronizada con disco o carga inicial.
 #[derive(Resource, Debug, Clone, Default)]
 struct SyncedKeyBindings(KeyBindings);
+
+/// Último idioma sincronizado con disco o carga inicial.
+#[derive(Resource, Debug, Clone, Copy, Default)]
+struct SyncedLanguage(Language);
 
 /// Serializa un save a RON.
 pub fn to_ron(data: &SaveData) -> Result<String, SaveError> {
@@ -311,14 +350,19 @@ struct LoadSaveParams<'w> {
     current: ResMut<'w, CurrentSave>,
     modifiers: Option<ResMut<'w, PlayerModifiers>>,
     key_bindings: Option<ResMut<'w, KeyBindings>>,
-    synced: ResMut<'w, SyncedKeyBindings>,
+    synced_bindings: ResMut<'w, SyncedKeyBindings>,
+    language: Option<ResMut<'w, Language>>,
+    synced_language: ResMut<'w, SyncedLanguage>,
     loaded: MessageWriter<'w, SaveLoaded>,
 }
 
 fn apply_loaded_save(params: &mut LoadSaveParams, reset_on_empty: bool) {
     if !params.settings.enabled {
         if let Some(kb) = params.key_bindings.as_deref() {
-            params.synced.0 = kb.clone();
+            params.synced_bindings.0 = kb.clone();
+        }
+        if let Some(lang) = params.language.as_deref() {
+            params.synced_language.0 = *lang;
         }
         params.current.data = None;
         params.loaded.write(SaveLoaded::Empty);
@@ -334,7 +378,11 @@ fn apply_loaded_save(params: &mut LoadSaveParams, reset_on_empty: bool) {
             if let Some(kb) = params.key_bindings.as_deref_mut() {
                 *kb = data.bindings.clone();
             }
-            params.synced.0 = data.bindings.clone();
+            params.synced_bindings.0 = data.bindings.clone();
+            if let Some(lang) = params.language.as_deref_mut() {
+                *lang = data.language;
+            }
+            params.synced_language.0 = data.language;
             params.current.data = Some(data.clone());
             params.loaded.write(SaveLoaded::Ok(data));
         }
@@ -344,9 +392,18 @@ fn apply_loaded_save(params: &mut LoadSaveParams, reset_on_empty: bool) {
                 if let Some(kb) = params.key_bindings.as_deref_mut() {
                     *kb = defaults.clone();
                 }
-                params.synced.0 = defaults;
-            } else if let Some(kb) = params.key_bindings.as_deref() {
-                params.synced.0 = kb.clone();
+                params.synced_bindings.0 = defaults;
+                if let Some(lang) = params.language.as_deref_mut() {
+                    *lang = Language::Es;
+                }
+                params.synced_language.0 = Language::Es;
+            } else {
+                if let Some(kb) = params.key_bindings.as_deref() {
+                    params.synced_bindings.0 = kb.clone();
+                }
+                if let Some(lang) = params.language.as_deref() {
+                    params.synced_language.0 = *lang;
+                }
             }
             params.current.data = None;
             params.loaded.write(SaveLoaded::Empty);
@@ -359,9 +416,18 @@ fn apply_loaded_save(params: &mut LoadSaveParams, reset_on_empty: bool) {
                 if let Some(kb) = params.key_bindings.as_deref_mut() {
                     *kb = defaults.clone();
                 }
-                params.synced.0 = defaults;
-            } else if let Some(kb) = params.key_bindings.as_deref() {
-                params.synced.0 = kb.clone();
+                params.synced_bindings.0 = defaults;
+                if let Some(lang) = params.language.as_deref_mut() {
+                    *lang = Language::Es;
+                }
+                params.synced_language.0 = Language::Es;
+            } else {
+                if let Some(kb) = params.key_bindings.as_deref() {
+                    params.synced_bindings.0 = kb.clone();
+                }
+                if let Some(lang) = params.language.as_deref() {
+                    params.synced_language.0 = *lang;
+                }
             }
             params.current.data = None;
             params.loaded.write(SaveLoaded::Failed(error.to_string()));
@@ -381,7 +447,9 @@ struct TrackSaveEventsParams<'w, 's> {
     time: Option<Res<'w, Time>>,
     app_state: Option<Res<'w, State<AppState>>>,
     key_bindings: Option<Res<'w, KeyBindings>>,
-    synced: ResMut<'w, SyncedKeyBindings>,
+    synced_bindings: ResMut<'w, SyncedKeyBindings>,
+    language: Option<Res<'w, Language>>,
+    synced_language: ResMut<'w, SyncedLanguage>,
     current: ResMut<'w, CurrentSave>,
     requests: MessageWriter<'w, SaveRequested>,
 }
@@ -404,19 +472,31 @@ fn track_game_events_for_save(mut params: TrackSaveEventsParams) {
     let bindings_changed = params
         .key_bindings
         .as_deref()
-        .is_some_and(|kb| *kb != params.synced.0);
+        .is_some_and(|kb| *kb != params.synced_bindings.0);
+    let language_changed = params
+        .language
+        .as_deref()
+        .is_some_and(|lang| *lang != params.synced_language.0);
 
-    if completed_events.is_empty() && unlocked_events.is_empty() && !has_failed && !bindings_changed
+    if completed_events.is_empty()
+        && unlocked_events.is_empty()
+        && !has_failed
+        && !bindings_changed
+        && !language_changed
     {
         return;
     }
 
     let data = params.current.data.get_or_insert_with(empty_save);
-    let mut dirty = has_failed || bindings_changed;
+    let mut dirty = has_failed || bindings_changed || language_changed;
 
     if let Some(kb) = params.key_bindings.as_deref() {
         data.bindings = kb.clone();
-        params.synced.0 = kb.clone();
+        params.synced_bindings.0 = kb.clone();
+    }
+    if let Some(lang) = params.language.as_deref() {
+        data.language = *lang;
+        params.synced_language.0 = *lang;
     }
 
     for done in completed_events {
@@ -445,11 +525,13 @@ fn handle_save_requests(
     mut requests: MessageReader<SaveRequested>,
     settings: Res<SaveSettings>,
     mut current: ResMut<CurrentSave>,
-    mut synced: ResMut<SyncedKeyBindings>,
+    mut synced_bindings: ResMut<SyncedKeyBindings>,
+    mut synced_language: ResMut<SyncedLanguage>,
 ) {
     for request in requests.read() {
         current.data = Some(request.0.clone());
-        synced.0 = request.0.bindings.clone();
+        synced_bindings.0 = request.0.bindings.clone();
+        synced_language.0 = request.0.language;
         if !settings.enabled {
             continue;
         }

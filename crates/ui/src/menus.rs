@@ -7,11 +7,13 @@
 //! - La pausa congela el tiempo virtual (`Time<Virtual>`); volver al menú
 //!   lo despausa explícitamente y restablece `PauseState::Running`.
 
+use crate::LocalizedText;
 use crate::settings::{MenuAudioSettings, SettingsLatch, SettingsScreen, SettingsSelection};
 use bevy::app::AppExit;
 use bevy::prelude::*;
 use bevy::state::state_scoped::DespawnOnExit;
 use scar_core::input::{PlayerAction, PlayerActions};
+use scar_core::localization::{Language, StringId, detect_system_language, tr};
 use scar_core::messages::SaveAvailable;
 use scar_core::states::{AppState, InGameState};
 
@@ -48,14 +50,24 @@ pub enum MainMenuOption {
 }
 
 impl MainMenuOption {
-    /// Etiqueta visible en español de la opción.
-    pub const fn label(self) -> &'static str {
+    /// Clave de traducción de la opción.
+    pub const fn string_id(self) -> StringId {
         match self {
-            MainMenuOption::Play => "Jugar",
-            MainMenuOption::Continue => "Continuar",
-            MainMenuOption::Settings => "Ajustes",
-            MainMenuOption::Quit => "Salir",
+            MainMenuOption::Play => StringId::MenuPlay,
+            MainMenuOption::Continue => StringId::MenuContinue,
+            MainMenuOption::Settings => StringId::MenuSettings,
+            MainMenuOption::Quit => StringId::MenuQuit,
         }
+    }
+
+    /// Etiqueta visible en el idioma indicado.
+    pub fn label_in(self, lang: Language) -> &'static str {
+        tr(lang, self.string_id())
+    }
+
+    /// Etiqueta visible en español de la opción.
+    pub fn label(self) -> &'static str {
+        self.label_in(Language::Es)
     }
 
     /// Lista ordenada de opciones visibles según haya save cargado.
@@ -87,12 +99,22 @@ impl PauseMenuOption {
     /// Lista fija de opciones del menú de pausa.
     pub const ALL: [Self; 2] = [Self::Resume, Self::ReturnToMenu];
 
-    /// Etiqueta visible en español de la opción.
-    pub const fn label(self) -> &'static str {
+    /// Clave de traducción de la opción.
+    pub const fn string_id(self) -> StringId {
         match self {
-            PauseMenuOption::Resume => "Reanudar",
-            PauseMenuOption::ReturnToMenu => "Volver al menú",
+            PauseMenuOption::Resume => StringId::PauseResume,
+            PauseMenuOption::ReturnToMenu => StringId::PauseReturnToMenu,
         }
+    }
+
+    /// Etiqueta visible en el idioma indicado.
+    pub fn label_in(self, lang: Language) -> &'static str {
+        tr(lang, self.string_id())
+    }
+
+    /// Etiqueta visible en español de la opción.
+    pub fn label(self) -> &'static str {
+        self.label_in(Language::Es)
     }
 }
 
@@ -243,6 +265,9 @@ pub struct MenusPlugin;
 
 impl Plugin for MenusPlugin {
     fn build(&self, app: &mut App) {
+        if !app.world().contains_resource::<Language>() {
+            app.insert_resource(detect_system_language());
+        }
         app.add_message::<SaveAvailable>()
             .init_state::<PauseState>()
             .init_state::<SettingsScreen>()
@@ -267,15 +292,17 @@ impl Plugin for MenusPlugin {
             .add_systems(Update, receive_save_available)
             .add_systems(
                 Update,
-                (
-                    sync_main_menu_options,
-                    handle_main_menu_input,
-                    render_main_menu_selection,
-                )
+                (sync_main_menu_options, handle_main_menu_input)
                     .chain()
                     .after(receive_save_available)
                     .run_if(in_state(AppState::Menu))
                     .run_if(in_state(SettingsScreen::Closed)),
+            )
+            .add_systems(
+                Update,
+                render_main_menu_selection
+                    .after(handle_main_menu_input)
+                    .run_if(in_state(AppState::Menu)),
             )
             .add_systems(
                 OnEnter(SettingsScreen::Open),
@@ -327,6 +354,7 @@ fn spawn_main_menu(
     mut commands: Commands,
     save_status: Res<MenuSaveStatus>,
     actions: Res<PlayerActions>,
+    language: Res<Language>,
     mut selection: ResMut<MainMenuSelection>,
     mut latch: ResMut<MainMenuLatch>,
     mut pending_click: ResMut<PendingMainClick>,
@@ -362,7 +390,8 @@ fn spawn_main_menu(
         .with_children(|parent| {
             parent.spawn((
                 Name::new("main_menu_title"),
-                Text::new("SCAR OF REALITIES"),
+                LocalizedText(StringId::MainMenuTitle),
+                Text::new(tr(*language, StringId::MainMenuTitle)),
                 TextFont {
                     font_size: 52.0.into(),
                     ..default()
@@ -386,7 +415,7 @@ fn spawn_main_menu(
                 ))
                 .with_children(|list| {
                     for (idx, option) in options.iter().copied().enumerate() {
-                        spawn_main_option_row(list, option, idx == selection.index);
+                        spawn_main_option_row(list, option, idx == selection.index, *language);
                     }
                 });
 
@@ -422,8 +451,9 @@ fn spawn_main_option_row(
     parent: &mut ChildSpawnerCommands,
     option: MainMenuOption,
     selected: bool,
+    language: Language,
 ) {
-    let (text, text_color, bg_color) = option_visuals(selected, option.label());
+    let (text, text_color, bg_color) = option_visuals(selected, option.label_in(language));
 
     parent
         .spawn((
@@ -482,6 +512,7 @@ fn spawn_main_option_row(
 fn sync_main_menu_options(
     mut commands: Commands,
     save_status: Res<MenuSaveStatus>,
+    language: Res<Language>,
     mut selection: ResMut<MainMenuSelection>,
     mut containers: Query<(Entity, &mut MainMenuOptionsContainer)>,
     existing_options: Query<Entity, With<MainMenuOption>>,
@@ -509,7 +540,7 @@ fn sync_main_menu_options(
     let selected_index = selection.index;
     commands.entity(container_entity).with_children(|list| {
         for (idx, option) in next_options.iter().copied().enumerate() {
-            spawn_main_option_row(list, option, idx == selected_index);
+            spawn_main_option_row(list, option, idx == selected_index, *language);
         }
     });
 }
@@ -573,6 +604,7 @@ fn handle_main_menu_input(mut params: MainMenuInputParams) {
 fn render_main_menu_selection(
     save_status: Res<MenuSaveStatus>,
     selection: Res<MainMenuSelection>,
+    language: Res<Language>,
     mut rows: Query<(&MainMenuOption, &mut BackgroundColor)>,
     mut labels: Query<(&MainMenuOptionText, &mut Text, &mut TextColor)>,
 ) {
@@ -590,7 +622,8 @@ fn render_main_menu_selection(
 
     for (label, mut text, mut color) in &mut labels {
         let is_selected = Some(label.option) == selected_option;
-        let (expected, text_color, _) = option_visuals(is_selected, label.option.label());
+        let (expected, text_color, _) =
+            option_visuals(is_selected, label.option.label_in(*language));
         if **text != expected {
             **text = expected;
         }
@@ -624,6 +657,7 @@ fn unpause_time(mut virtual_time: ResMut<Time<Virtual>>) {
 fn spawn_pause_menu(
     mut commands: Commands,
     actions: Res<PlayerActions>,
+    language: Res<Language>,
     mut selection: ResMut<PauseMenuSelection>,
     mut latch: ResMut<PauseMenuLatch>,
     mut pending_click: ResMut<PendingPauseClick>,
@@ -651,7 +685,8 @@ fn spawn_pause_menu(
         .with_children(|parent| {
             parent.spawn((
                 Name::new("pause_menu_title"),
-                Text::new("PAUSA"),
+                LocalizedText(StringId::PauseTitle),
+                Text::new(tr(*language, StringId::PauseTitle)),
                 TextFont {
                     font_size: 48.0.into(),
                     ..default()
@@ -672,12 +707,13 @@ fn spawn_pause_menu(
                 ))
                 .with_children(|list| {
                     for (idx, option) in PauseMenuOption::ALL.iter().copied().enumerate() {
-                        spawn_pause_option_row(list, option, idx == selection.index);
+                        spawn_pause_option_row(list, option, idx == selection.index, *language);
                     }
                 });
 
             parent.spawn((
-                Text::new("Esc para continuar"),
+                LocalizedText(StringId::PauseContinueHint),
+                Text::new(tr(*language, StringId::PauseContinueHint)),
                 TextFont {
                     font_size: 20.0.into(),
                     ..default()
@@ -691,8 +727,9 @@ fn spawn_pause_option_row(
     parent: &mut ChildSpawnerCommands,
     option: PauseMenuOption,
     selected: bool,
+    language: Language,
 ) {
-    let (text, text_color, bg_color) = option_visuals(selected, option.label());
+    let (text, text_color, bg_color) = option_visuals(selected, option.label_in(language));
 
     parent
         .spawn((
@@ -790,6 +827,7 @@ fn handle_pause_menu_input(
 
 fn render_pause_menu_selection(
     selection: Res<PauseMenuSelection>,
+    language: Res<Language>,
     mut rows: Query<(&PauseMenuOption, &mut BackgroundColor)>,
     mut labels: Query<(&PauseMenuOptionText, &mut Text, &mut TextColor)>,
 ) {
@@ -806,7 +844,8 @@ fn render_pause_menu_selection(
 
     for (label, mut text, mut color) in &mut labels {
         let is_selected = Some(label.option) == selected_option;
-        let (expected, text_color, _) = option_visuals(is_selected, label.option.label());
+        let (expected, text_color, _) =
+            option_visuals(is_selected, label.option.label_in(*language));
         if **text != expected {
             **text = expected;
         }

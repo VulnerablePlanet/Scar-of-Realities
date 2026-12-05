@@ -6,6 +6,7 @@ use bevy::input::gamepad::GamepadButton;
 use bevy::prelude::*;
 use bevy::state::app::StatesPlugin;
 use scar_core::input::{KeyBindings, KeyboardActionPlugin, PlayerAction, PlayerActions};
+use scar_core::localization::Language;
 use scar_core::messages::{DimensionCompleted, DockPrompt, EchoUnlocked, SaveAvailable};
 use scar_core::states::{AppState, CurrentDimension, InGameState};
 use scar_ui::UiPlugin;
@@ -25,6 +26,7 @@ fn headless_app() -> App {
         ))
         .init_resource::<Time>()
         .init_resource::<PlayerActions>()
+        .init_resource::<Language>()
         .add_message::<DimensionCompleted>()
         .add_message::<EchoUnlocked>()
         .add_message::<DockPrompt>()
@@ -627,4 +629,51 @@ fn settings_reset_defaults_button_restores_bindings() {
         *app.world().resource::<KeyBindings>(),
         KeyBindings::default()
     );
+}
+
+fn all_texts(app: &mut App) -> Vec<String> {
+    app.world_mut()
+        .query::<&Text>()
+        .iter(app.world())
+        .map(|text| text.0.clone())
+        .collect()
+}
+
+#[test]
+fn language_option_switches_language_in_settings() {
+    let mut app = headless_app();
+    goto(&mut app, AppState::Menu);
+
+    // Abrir Ajustes (índice 1 sin save).
+    tap_action(&mut app, PlayerAction::MoveBack);
+    tap_action(&mut app, PlayerAction::Interact);
+    assert_eq!(
+        *app.world().resource::<State<SettingsScreen>>().get(),
+        SettingsScreen::Open
+    );
+
+    // Ir a la fila Idioma y cambiarla.
+    let target_index = SettingsOption::ALL
+        .iter()
+        .position(|option| *option == SettingsOption::Language)
+        .expect("Idioma está en la lista");
+    for _ in 0..target_index {
+        tap_action(&mut app, PlayerAction::MoveBack);
+    }
+    assert_eq!(
+        app.world().resource::<SettingsSelection>().index,
+        target_index
+    );
+
+    assert_eq!(*app.world().resource::<Language>(), Language::Es);
+    tap_action(&mut app, PlayerAction::MoveRight);
+    assert_eq!(*app.world().resource::<Language>(), Language::En);
+
+    // El texto del valor refleja el idioma activo.
+    let texts = all_texts(&mut app);
+    assert!(texts.iter().any(|text| text == "English"), "{texts:?}");
+
+    // Y vuelve al español.
+    tap_action(&mut app, PlayerAction::MoveRight);
+    assert_eq!(*app.world().resource::<Language>(), Language::Es);
 }

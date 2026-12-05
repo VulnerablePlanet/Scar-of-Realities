@@ -10,6 +10,7 @@ use bevy::input::gamepad::GamepadButton;
 use bevy::prelude::*;
 use bevy::state::state_scoped::DespawnOnExit;
 use scar_core::input::{CaptureEvent, KeyBindings, PlayerAction, PlayerActions, capture_input};
+use scar_core::localization::Language;
 use scar_core::messages::{AudioSettingsChanged, GraphicsQuality, GraphicsQualityChanged};
 
 use crate::menus::{InputLatch, step_index};
@@ -29,17 +30,19 @@ pub enum SettingsOption {
     Sfx,
     Mute,
     Graphics,
+    Language,
     Rebind(PlayerAction),
     ResetControls,
     Back,
 }
 
 impl SettingsOption {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::Music,
         Self::Sfx,
         Self::Mute,
         Self::Graphics,
+        Self::Language,
         Self::Rebind(PlayerAction::MoveForward),
         Self::Rebind(PlayerAction::MoveBack),
         Self::Rebind(PlayerAction::MoveLeft),
@@ -60,6 +63,7 @@ impl SettingsOption {
             SettingsOption::Sfx => "Efectos",
             SettingsOption::Mute => "Silenciar",
             SettingsOption::Graphics => "Gráficos",
+            SettingsOption::Language => "Idioma",
             SettingsOption::Rebind(action) => action.label(),
             SettingsOption::ResetControls => "Restaurar por defecto",
             SettingsOption::Back => "Volver",
@@ -103,9 +107,10 @@ impl MenuAudioSettings {
                 }
             }
             SettingsOption::Graphics => self.graphics.label().to_string(),
-            SettingsOption::Rebind(_) | SettingsOption::ResetControls | SettingsOption::Back => {
-                String::new()
-            }
+            SettingsOption::Language
+            | SettingsOption::Rebind(_)
+            | SettingsOption::ResetControls
+            | SettingsOption::Back => String::new(),
         }
     }
 
@@ -139,9 +144,10 @@ impl MenuAudioSettings {
                 };
                 true
             }
-            SettingsOption::Rebind(_) | SettingsOption::ResetControls | SettingsOption::Back => {
-                false
-            }
+            SettingsOption::Language
+            | SettingsOption::Rebind(_)
+            | SettingsOption::ResetControls
+            | SettingsOption::Back => false,
         }
     }
 
@@ -201,6 +207,7 @@ pub fn setting_value_text(
     audio: &MenuAudioSettings,
     bindings: &KeyBindings,
     capture: &RebindCaptureState,
+    language: Language,
 ) -> String {
     match option {
         SettingsOption::Rebind(action) => {
@@ -210,6 +217,10 @@ pub fn setting_value_text(
                 bindings.display_for(action)
             }
         }
+        SettingsOption::Language => match language {
+            Language::Es => "Español".to_string(),
+            Language::En => "English".to_string(),
+        },
         other => audio.value_text(other),
     }
 }
@@ -228,6 +239,7 @@ pub struct SettingsInputParams<'w> {
     next_screen: ResMut<'w, NextState<SettingsScreen>>,
     changed: MessageWriter<'w, AudioSettingsChanged>,
     graphics: MessageWriter<'w, GraphicsQualityChanged>,
+    language: ResMut<'w, Language>,
 }
 
 /// Entrada: flechas para navegar/ajustar, Enter para confirmar/capturar, Esc para cancelar o volver.
@@ -289,6 +301,14 @@ pub fn handle_settings_input(mut params: SettingsInputParams) {
     if nav.right {
         dirty |= params.settings.adjust(option, VOLUME_STEP);
     }
+    // El idioma no vive en MenuAudioSettings: se cambia en su resource y el save
+    // lo persiste al detectar el cambio (no hay mensaje intermedio).
+    if option == SettingsOption::Language && (nav.left || nav.right) {
+        *params.language = match *params.language {
+            Language::Es => Language::En,
+            Language::En => Language::Es,
+        };
+    }
     let activated = params
         .pending_click
         .0
@@ -303,6 +323,12 @@ pub fn handle_settings_input(mut params: SettingsInputParams) {
             }
             SettingsOption::ResetControls => {
                 params.bindings.reset_to_defaults();
+            }
+            SettingsOption::Language => {
+                *params.language = match *params.language {
+                    Language::Es => Language::En,
+                    Language::En => Language::Es,
+                };
             }
             other => dirty |= params.settings.adjust(other, VOLUME_STEP),
         }
@@ -334,6 +360,7 @@ pub struct SpawnSettingsParams<'w> {
     capture: ResMut<'w, RebindCaptureState>,
     pending_click: ResMut<'w, PendingSettingsClick>,
     latch: ResMut<'w, SettingsLatch>,
+    language: Res<'w, Language>,
 }
 
 /// Construye el árbol de la pantalla de ajustes (función aparte para testearla
@@ -370,8 +397,13 @@ pub fn spawn_settings_screen(mut commands: Commands, mut params: SpawnSettingsPa
                 TextColor(Color::WHITE),
             ));
             for option in SettingsOption::ALL {
-                let value =
-                    setting_value_text(option, &params.settings, &params.bindings, &params.capture);
+                let value = setting_value_text(
+                    option,
+                    &params.settings,
+                    &params.bindings,
+                    &params.capture,
+                    *params.language,
+                );
                 parent
                     .spawn((
                         SettingsRow { option },
@@ -451,17 +483,25 @@ pub fn spawn_settings_screen(mut commands: Commands, mut params: SpawnSettingsPa
         });
 }
 
+/// Recursos de solo lectura que necesita el repintado (agrupados para no
+/// superar el límite de argumentos de clippy).
+#[derive(SystemParam)]
+pub struct SettingsRenderContext<'w> {
+    selection: Res<'w, SettingsSelection>,
+    settings: Res<'w, MenuAudioSettings>,
+    bindings: Res<'w, KeyBindings>,
+    capture: Res<'w, RebindCaptureState>,
+    language: Res<'w, Language>,
+}
+
 /// Repinta selección y valores.
 pub fn render_settings(
-    selection: Res<SettingsSelection>,
-    settings: Res<MenuAudioSettings>,
-    bindings: Res<KeyBindings>,
-    capture: Res<RebindCaptureState>,
+    context: SettingsRenderContext,
     mut labels: Query<(&SettingsLabelText, &mut TextColor)>,
     mut values: Query<(&SettingsValueText, &mut Text), Without<SettingsLabelText>>,
     mut rows: Query<(&SettingsRow, &mut BackgroundColor)>,
 ) {
-    let selected = SettingsOption::ALL[selection.index.min(SettingsOption::ALL.len() - 1)];
+    let selected = SettingsOption::ALL[context.selection.index.min(SettingsOption::ALL.len() - 1)];
     for (label, mut color) in &mut labels {
         let is_selected = label.option == selected;
         *color = if is_selected {
@@ -471,7 +511,13 @@ pub fn render_settings(
         };
     }
     for (value, mut text) in &mut values {
-        **text = setting_value_text(value.option, &settings, &bindings, &capture);
+        **text = setting_value_text(
+            value.option,
+            &context.settings,
+            &context.bindings,
+            &context.capture,
+            *context.language,
+        );
     }
     for (row, mut background) in &mut rows {
         *background = if row.option == selected {

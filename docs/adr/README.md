@@ -14,3 +14,4 @@
 | [0010](0010-audio-backend-y-mezcla.md) | Backend de audio, streaming y política de mezcla | aceptado | 2026-11-29 |
 | [0011](0011-matriz-de-plataformas.md) | Matriz de plataformas (escritorio y móvil) | aceptado | 2026-12-03 |
 | [0012](0012-remapeo-de-controles.md) | Remapeo de controles, conflictos y migración v2 | aceptado | 2026-12-04 |
+| [0013](0013-localizacion-es-en.md) | Localización es/en por claves estables y actualización en caliente | aceptado | 2026-12-04 |

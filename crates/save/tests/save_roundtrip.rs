@@ -3,6 +3,7 @@
 use bevy::prelude::*;
 use bevy::state::app::StatesPlugin;
 use scar_core::input::{KeyBindings, KeyboardActionPlugin, PlayerAction, PlayerActions};
+use scar_core::localization::Language;
 use scar_core::messages::{DimensionCompleted, EchoId, EchoUnlocked, PlayerModifiers};
 use scar_core::states::{AppState, CurrentDimension, DimensionId};
 use scar_save::data::{CURRENT_SCHEMA, DimensionProgress, EchoKey, SaveData};
@@ -474,6 +475,49 @@ fn rebind_persists_in_save_and_restores_on_reload() {
             *app.world().resource::<KeyBindings>(),
             KeyBindings::default()
         );
+    }
+
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn language_persists_in_save_and_restores_on_reload() {
+    let dir = temp_save_dir("language_persist");
+
+    let build_app = |directory: std::path::PathBuf| {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .add_plugins(StatesPlugin)
+            .init_state::<AppState>()
+            .init_resource::<PlayerModifiers>()
+            .insert_resource(Language::Es)
+            .insert_resource(SaveSettings {
+                directory,
+                ..Default::default()
+            })
+            .add_plugins(SavePlugin);
+        app
+    };
+
+    {
+        let mut app = build_app(dir.clone());
+        app.update();
+        assert!(app.world().resource::<CurrentSave>().data.is_none());
+
+        *app.world_mut().resource_mut::<Language>() = Language::En;
+        app.update();
+
+        let current = app.world().resource::<CurrentSave>().data.as_ref().unwrap();
+        assert_eq!(current.schema_version, CURRENT_SCHEMA);
+        assert_eq!(current.language, Language::En);
+    }
+
+    {
+        let mut app = build_app(dir.clone());
+        app.update();
+        assert_eq!(*app.world().resource::<Language>(), Language::En);
+        let current = app.world().resource::<CurrentSave>().data.as_ref().unwrap();
+        assert_eq!(current.language, Language::En);
     }
 
     std::fs::remove_dir_all(dir).ok();
