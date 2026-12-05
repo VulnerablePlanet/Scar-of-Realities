@@ -64,6 +64,7 @@ impl Dimension for Dim10Plugin {
                 dim10_collect_orbs,
                 dim10_blink,
                 dim10_reach_goal,
+                dim10_update_hud,
             )
                 .chain()
                 .run_if(in_state(CurrentDimension::Dim10)),
@@ -174,6 +175,24 @@ fn spawn_dim10(
         Transform::from_rotation(Quat::from_euler(EulerRot::XYZ, -0.7, 0.4, 0.0)),
         DespawnOnExit(InGameState::Dimension),
     ));
+    // HUD de tiempo y orbes (se rellena en `dim10_update_hud`).
+    commands.spawn((
+        Name::new("dim_10_hud"),
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(16),
+            left: px(16),
+            ..default()
+        },
+        Text::new(""),
+        TextFont {
+            font_size: 24.0.into(),
+            ..default()
+        },
+        TextColor(Color::WHITE),
+        Dim10HudText,
+        DespawnOnExit(InGameState::Dimension),
+    ));
 
     let (Some(platform_mesh), Some(platform_material)) = (
         assets.platform_mesh.clone(),
@@ -231,6 +250,8 @@ fn spawn_dim10(
                 },
                 Mesh3d(platform_mesh.clone()),
                 MeshMaterial3d(blink_material.clone()),
+                // Explícita: `dim10_blink` la alterna entre visible y oculta.
+                Visibility::Inherited,
                 Transform::from_translation(position).with_scale(Vec3::new(0.8, 0.5, 0.8)),
                 DespawnOnExit(InGameState::Dimension),
             ));
@@ -327,20 +348,26 @@ fn dim10_collect_orbs(
 }
 
 /// Las plataformas temporales alternan sólida/hueca: cuando son huecas se les
-/// quita el componente `Platform`, así que dejan de colisionar de verdad.
+/// quita el componente `Platform` y se ocultan, así que el jugador ve que no
+/// puede pisarlas.
 fn dim10_blink(
     mut commands: Commands,
     time: Res<Time>,
-    mut platforms: Query<(Entity, &mut BlinkingPlatform)>,
+    mut platforms: Query<(Entity, &mut BlinkingPlatform, &mut Visibility)>,
 ) {
     let elapsed = time.elapsed_secs();
-    for (entity, mut blink) in &mut platforms {
+    for (entity, mut blink, mut visibility) in &mut platforms {
         let cycle = (elapsed + blink.phase) % BLINK_PERIOD;
         let solid = cycle < BLINK_PERIOD * BLINK_SOLID_FRACTION;
         if solid == blink.solid {
             continue;
         }
         blink.solid = solid;
+        *visibility = if solid {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
         if solid {
             commands.entity(entity).insert(Platform {
                 half_extents: blink.half_extents,
@@ -349,6 +376,29 @@ fn dim10_blink(
             commands.entity(entity).remove::<Platform>();
         }
     }
+}
+
+/// Texto del HUD de la dimensión (tiempo y orbes).
+#[derive(Component, Debug, Default)]
+pub struct Dim10HudText;
+
+/// Actualiza el HUD: sin esto el jugador no sabe cuánto tiempo le queda.
+fn dim10_update_hud(run: Res<Dim10Run>, mut hud: Query<&mut Text, With<Dim10HudText>>) {
+    let Ok(mut text) = hud.single_mut() else {
+        return;
+    };
+    let goal = if run.orbs >= TOTAL_ORBS {
+        "meta abierta"
+    } else {
+        "meta cerrada"
+    };
+    **text = format!(
+        "Tiempo: {:.1} s · Orbes: {}/{} · {}",
+        run.remaining(),
+        run.orbs,
+        TOTAL_ORBS,
+        goal
+    );
 }
 
 /// Completa la dimensión al llegar a la meta con todos los orbes.
@@ -410,6 +460,7 @@ pub fn register(app: &mut App) {
 mod tests {
     use super::*;
     use bevy::state::app::StatesPlugin;
+    use bevy::time::TimeUpdateStrategy;
     use scar_core::input::PlayerActions;
     use scar_core::states::AppState;
 
@@ -568,6 +619,64 @@ mod tests {
             (run.elapsed - FALL_PENALTY).abs() < 0.1,
             "el escudo absorbe la primera caída, no la segunda: {}",
             run.elapsed
+        );
+    }
+
+    #[test]
+    fn hud_shows_time_and_orb_progress() {
+        let mut app = headless_app();
+        enter_dim10(&mut app);
+        app.update();
+        let text = app
+            .world_mut()
+            .query_filtered::<&Text, With<Dim10HudText>>()
+            .single(app.world())
+            .unwrap()
+            .0
+            .clone();
+        assert!(text.contains("Orbes: 0/3"), "{text}");
+        assert!(text.contains("meta cerrada"), "{text}");
+
+        app.world_mut().resource_mut::<Dim10Run>().orbs = TOTAL_ORBS;
+        app.update();
+        let text = app
+            .world_mut()
+            .query_filtered::<&Text, With<Dim10HudText>>()
+            .single(app.world())
+            .unwrap()
+            .0
+            .clone();
+        assert!(text.contains("meta abierta"), "{text}");
+    }
+
+    #[test]
+    fn blinking_platform_hides_when_not_solid() {
+        let mut app = headless_app();
+        enter_dim10(&mut app);
+        // TimePlugin sobrescribe Time cada frame: se controla con la estrategia manual.
+        // Ojo: Time<Virtual> recorta cada frame a `max_delta` (0,25 s por defecto),
+        // así que hacen falta varios frames para llegar a la fase hueca (2,6 s).
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(
+            std::time::Duration::from_secs(1),
+        ));
+        for _ in 0..12 {
+            app.update();
+        }
+        let mut query = app
+            .world_mut()
+            .query_filtered::<&Visibility, With<BlinkingPlatform>>();
+        let visibilities: Vec<String> = query
+            .iter(app.world())
+            .map(|visibility| format!("{visibility:?}"))
+            .collect();
+        let hidden = visibilities
+            .iter()
+            .filter(|visibility| *visibility == "Hidden")
+            .count();
+        let elapsed = app.world().resource::<Time>().elapsed_secs();
+        assert!(
+            hidden > 0,
+            "alguna plataforma debe ocultarse en su fase hueca (elapsed={elapsed}, vis={visibilities:?})"
         );
     }
 
