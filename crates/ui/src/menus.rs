@@ -144,13 +144,28 @@ pub(crate) struct InputLatch {
 
 impl InputLatch {
     pub(crate) fn from_actions(actions: &PlayerActions) -> Self {
+        Self::from_actions_and_keyboard(actions, None)
+    }
+
+    pub(crate) fn from_actions_and_keyboard(
+        actions: &PlayerActions,
+        keyboard: Option<&ButtonInput<KeyCode>>,
+    ) -> Self {
         Self {
-            prev_mask: current_action_mask(actions),
+            prev_mask: current_nav_mask(actions, keyboard),
         }
     }
 
     pub(crate) fn poll_edges(&mut self, actions: &PlayerActions) -> MenuNavInput {
-        let current = current_action_mask(actions);
+        self.poll_edges_with_keyboard(actions, None)
+    }
+
+    pub(crate) fn poll_edges_with_keyboard(
+        &mut self,
+        actions: &PlayerActions,
+        keyboard: Option<&ButtonInput<KeyCode>>,
+    ) -> MenuNavInput {
+        let current = current_nav_mask(actions, keyboard);
         let rising = current & !self.prev_mask;
         self.prev_mask = current;
         MenuNavInput {
@@ -170,6 +185,28 @@ pub(crate) struct MenuNavInput {
     pub(crate) confirm: bool,
     pub(crate) left: bool,
     pub(crate) right: bool,
+}
+
+fn current_nav_mask(actions: &PlayerActions, keyboard: Option<&ButtonInput<KeyCode>>) -> u8 {
+    let mut mask = current_action_mask(actions);
+    if let Some(keyboard) = keyboard {
+        if keyboard.pressed(KeyCode::ArrowUp) {
+            mask |= BIT_UP;
+        }
+        if keyboard.pressed(KeyCode::ArrowDown) {
+            mask |= BIT_DOWN;
+        }
+        if keyboard.pressed(KeyCode::Enter) || keyboard.pressed(KeyCode::NumpadEnter) {
+            mask |= BIT_CONFIRM;
+        }
+        if keyboard.pressed(KeyCode::ArrowLeft) {
+            mask |= BIT_LEFT;
+        }
+        if keyboard.pressed(KeyCode::ArrowRight) {
+            mask |= BIT_RIGHT;
+        }
+    }
+    mask
 }
 
 fn current_action_mask(actions: &PlayerActions) -> u8 {
@@ -212,6 +249,9 @@ impl Plugin for MenusPlugin {
             .init_resource::<SettingsSelection>()
             .init_resource::<MenuAudioSettings>()
             .init_resource::<SettingsLatch>()
+            .init_resource::<scar_core::input::KeyBindings>()
+            .init_resource::<crate::settings::RebindCaptureState>()
+            .init_resource::<crate::settings::PendingSettingsClick>()
             .add_message::<scar_core::messages::AudioSettingsChanged>()
             .init_resource::<MainMenuSelection>()
             .init_resource::<PauseMenuSelection>()

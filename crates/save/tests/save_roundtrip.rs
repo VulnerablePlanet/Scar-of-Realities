@@ -2,6 +2,7 @@
 
 use bevy::prelude::*;
 use bevy::state::app::StatesPlugin;
+use scar_core::input::{KeyBindings, KeyboardActionPlugin, PlayerAction, PlayerActions};
 use scar_core::messages::{DimensionCompleted, EchoId, EchoUnlocked, PlayerModifiers};
 use scar_core::states::{AppState, CurrentDimension, DimensionId};
 use scar_save::data::{CURRENT_SCHEMA, DimensionProgress, EchoKey, SaveData};
@@ -296,4 +297,184 @@ fn save_directory_depends_on_platform() {
         platform_save_directory("linux", None, None, None, None),
         PathBuf::from("./ScarOfRealities/saves")
     );
+}
+
+#[test]
+fn v1_save_migrates_to_v2_without_losing_data() {
+    let dir = temp_save_dir("migrate_v1_to_v2");
+    std::fs::create_dir_all(&dir).unwrap();
+    let v1_path = dir.join("slot_0.ron");
+    let v1_text = r#"(
+        schema_version: 1,
+        player: (
+            position: (12.5, -3.0, 44.25),
+            last_dimension: Some(Dim07),
+        ),
+        echoes: (
+            unlocked: [Dash, SlowTime, Glide],
+        ),
+        dimensions: [
+            (
+                dimension: Dim01,
+                completed: true,
+                times_completed: 2,
+                best_time_seconds: Some(18.5),
+                best_score: 420,
+            ),
+            (
+                dimension: Dim07,
+                completed: true,
+                times_completed: 1,
+                best_time_seconds: Some(95.0),
+                best_score: 1200,
+            ),
+        ],
+        playtime_seconds: 987.65,
+    )"#;
+    std::fs::write(&v1_path, v1_text).unwrap();
+
+    let parsed = migrate_and_parse(v1_text).unwrap();
+    assert_eq!(parsed.schema_version, CURRENT_SCHEMA);
+    assert_eq!(parsed.player.position, [12.5, -3.0, 44.25]);
+    assert_eq!(parsed.player.last_dimension, Some(DimensionId::Dim07));
+    assert!(parsed.echoes.contains(EchoKey::Dash));
+    assert!(parsed.echoes.contains(EchoKey::SlowTime));
+    assert!(parsed.echoes.contains(EchoKey::Glide));
+    assert_eq!(parsed.dimensions.len(), 2);
+    assert_eq!(
+        parsed.dimension(DimensionId::Dim01).unwrap().best_score,
+        420
+    );
+    assert_eq!(
+        parsed
+            .dimension(DimensionId::Dim07)
+            .unwrap()
+            .best_time_seconds,
+        Some(95.0)
+    );
+    assert_eq!(parsed.playtime_seconds, 987.65);
+    assert_eq!(parsed.bindings, KeyBindings::default());
+
+    let loaded_from_disk = read_save_from(&v1_path).unwrap().unwrap();
+    assert_eq!(loaded_from_disk, parsed);
+
+    // También debe cargarse limpiamente desde SavePlugin en ECS.
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins)
+        .add_plugins(StatesPlugin)
+        .init_state::<AppState>()
+        .init_resource::<PlayerModifiers>()
+        .insert_resource(SaveSettings {
+            directory: dir.clone(),
+            ..Default::default()
+        })
+        .add_plugins(SavePlugin);
+    app.update();
+
+    let current = app.world().resource::<CurrentSave>().data.as_ref().unwrap();
+    assert_eq!(current, &parsed);
+    assert_eq!(
+        *app.world().resource::<KeyBindings>(),
+        KeyBindings::default()
+    );
+
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn rebind_persists_in_save_and_restores_on_reload() {
+    let dir = temp_save_dir("rebind_persist");
+
+    let build_app = |directory: std::path::PathBuf| {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .add_plugins(StatesPlugin)
+            .init_state::<AppState>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<ButtonInput<GamepadButton>>()
+            .init_resource::<PlayerModifiers>()
+            .insert_resource(SaveSettings {
+                directory,
+                ..Default::default()
+            })
+            .add_plugins(KeyboardActionPlugin)
+            .add_plugins(SavePlugin);
+        app
+    };
+
+    {
+        let mut app = build_app(dir.clone());
+        app.update();
+        {
+            let mut bindings = app.world_mut().resource_mut::<KeyBindings>();
+            bindings.rebind_key(PlayerAction::Shoot, KeyCode::KeyK);
+            bindings.rebind_button(PlayerAction::Boost, GamepadButton::North);
+        }
+        app.update();
+
+        let current = app.world().resource::<CurrentSave>().data.as_ref().unwrap();
+        assert_eq!(current.schema_version, CURRENT_SCHEMA);
+        assert_eq!(
+            current.bindings.keys_for(PlayerAction::Shoot),
+            &[KeyCode::KeyK]
+        );
+        assert_eq!(
+            current.bindings.buttons_for(PlayerAction::Boost),
+            &[GamepadButton::North]
+        );
+    }
+
+    {
+        let mut app = build_app(dir.clone());
+        app.update();
+        {
+            let bindings = app.world().resource::<KeyBindings>();
+            assert_eq!(bindings.keys_for(PlayerAction::Shoot), &[KeyCode::KeyK]);
+            assert_eq!(
+                bindings.buttons_for(PlayerAction::Boost),
+                &[GamepadButton::North]
+            );
+        }
+
+        // Tras recargar, KeyK activa Shoot y Space ya no.
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Space);
+        app.update();
+        assert!(
+            !app.world()
+                .resource::<PlayerActions>()
+                .pressed(PlayerAction::Shoot)
+        );
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .release(KeyCode::Space);
+
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::KeyK);
+        app.update();
+        assert!(
+            app.world()
+                .resource::<PlayerActions>()
+                .pressed(PlayerAction::Shoot)
+        );
+
+        // Restaurar por defecto persiste al guardar de nuevo.
+        app.world_mut()
+            .resource_mut::<KeyBindings>()
+            .reset_to_defaults();
+        app.update();
+    }
+
+    {
+        let mut app = build_app(dir.clone());
+        app.update();
+        assert_eq!(
+            *app.world().resource::<KeyBindings>(),
+            KeyBindings::default()
+        );
+    }
+
+    std::fs::remove_dir_all(dir).ok();
 }

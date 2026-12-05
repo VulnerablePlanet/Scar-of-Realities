@@ -7,11 +7,12 @@ use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
+use scar_core::input::KeyBindings;
 use scar_core::messages::EchoId;
 use scar_core::states::DimensionId;
 
 /// Versión actual del formato del save.
-pub const CURRENT_SCHEMA: u32 = 1;
+pub const CURRENT_SCHEMA: u32 = 2;
 
 /// Contenido completo de un save.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, Resource)]
@@ -23,6 +24,8 @@ pub struct SaveData {
     /// Progreso por dimensión (BTreeMap implícito vía Vec ordenado por el enum).
     pub dimensions: Vec<DimensionProgress>,
     pub playtime_seconds: f64,
+    /// Controles personalizados del jugador (migrados a valores por defecto en v1 -> v2).
+    pub bindings: KeyBindings,
 }
 
 impl SaveData {

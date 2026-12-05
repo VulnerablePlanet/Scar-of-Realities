@@ -1,7 +1,7 @@
 # ADR 0005: input por acciones
 
-- Estado: aceptado (versión fijada; mapeo pendiente en Fase 1)
-- Fecha: 2026-11-26
+- Estado: aceptado (remapeo en runtime activo vía `KeyBindings`; migración futura a `bevy_enhanced_input` opcional sin cambiar consumidores)
+- Fecha: 2026-11-26 (actualizado: 2026-12-04)
 
 ## Contexto
 
@@ -21,9 +21,9 @@ Motivos para Enhanced Input:
 
 ## Reglas de uso
 
-- Ningún sistema lee `ButtonInput<KeyCode>` directamente salvo el Hub de desarrollo.
-- Las acciones se definen en un único crate (`scar_core` o `scar_ui` para menús) para
-  que remapeo y localización compartan la misma fuente.
+- Ningún sistema lee `ButtonInput<KeyCode>` directamente salvo `scar_core::input` (mapeo y captura) y la pantalla de ajustes de `scar_ui` (navegación física de respaldo y captura de reasignación).
+- Las acciones se definen en un único crate (`scar_core`) para que remapeo, guardado y UI compartan la misma fuente.
+- El recurso `scar_core::input::KeyBindings` centraliza la tabla acción -> teclas/botones, la resolución de conflictos y `capture_input` (ver [ADR 0012](0012-remapeo-de-controles.md)); dimensiones, kits y Hub siguen leyendo exclusivamente `PlayerActions`.
 
 ## Consecuencias
 
