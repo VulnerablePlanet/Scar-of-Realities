@@ -77,10 +77,14 @@ fn spawn_dim02(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: Option<ResMut<Assets<Image>>>,
     mut assets: ResMut<Dim02Assets>,
     mut channels: ResMut<ChannelStates>,
 ) {
     commands.insert_resource(Dim02Run::default());
+    // Arte: textura pictórica del proyecto (opcional si no hay Assets<Image>).
+    let painterly =
+        scar_art_style::procedural::optional_painterly_texture(images.as_deref_mut(), 22);
     channels.clear();
     for (channel, count) in CHANNELS {
         for _ in 0..count {
@@ -91,6 +95,7 @@ fn spawn_dim02(
     assets.player_mesh = Some(meshes.add(Capsule3d::new(0.4, 0.9)));
     assets.player_material = Some(materials.add(StandardMaterial {
         base_color: Color::srgb(0.55, 0.22, 0.78),
+        base_color_texture: painterly.clone(),
         ..default()
     }));
     assets.switch_material = Some(materials.add(StandardMaterial {

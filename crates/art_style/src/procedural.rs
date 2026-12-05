@@ -136,6 +136,17 @@ pub fn painterly_brush_texture(size: u32, seed: u32) -> Image {
     )
 }
 
+/// Handle de la textura pictórica si hay `Assets<Image>`.
+///
+/// Las apps headless mínimas pueden no tener el asset de imágenes: en ese caso
+/// el material cae al color plano en vez de fallar.
+pub fn optional_painterly_texture(
+    images: Option<&mut Assets<Image>>,
+    seed: u32,
+) -> Option<Handle<Image>> {
+    images.map(|images| images.add(painterly_brush_texture(64, seed)))
+}
+
 /// Carga la textura pictórica horneada en Blender (vía 3 del pipeline de texturas).
 ///
 /// El horneado vive en `tools/bake_texture_blender.py`; aquí solo se referencia

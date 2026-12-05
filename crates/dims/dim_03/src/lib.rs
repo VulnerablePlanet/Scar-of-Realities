@@ -78,13 +78,18 @@ fn spawn_dim03(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: Option<ResMut<Assets<Image>>>,
     mut assets: ResMut<Dim03Assets>,
 ) {
     commands.insert_resource(Dim03Run::default());
+    // Arte: textura pictórica del proyecto (opcional si no hay Assets<Image>).
+    let painterly =
+        scar_art_style::procedural::optional_painterly_texture(images.as_deref_mut(), 33);
 
     assets.player_mesh = Some(meshes.add(Capsule3d::new(0.4, 0.9)));
     assets.player_material = Some(materials.add(StandardMaterial {
         base_color: Color::srgb(0.55, 0.22, 0.78),
+        base_color_texture: painterly.clone(),
         ..default()
     }));
     assets.platform_mesh = Some(meshes.add(Cuboid::new(1.0, 1.0, 1.0)));

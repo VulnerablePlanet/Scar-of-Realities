@@ -79,14 +79,19 @@ fn spawn_dim08(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: Option<ResMut<Assets<Image>>>,
     mut assets: ResMut<Dim08Assets>,
     noise: Res<MultiverseNoise>,
 ) {
     commands.insert_resource(Dim08Run::default());
+    // Arte: textura pictórica del proyecto (opcional si no hay Assets<Image>).
+    let painterly =
+        scar_art_style::procedural::optional_painterly_texture(images.as_deref_mut(), 88);
 
     assets.racer_mesh = Some(meshes.add(Cuboid::new(1.6, 0.4, 2.6)));
     assets.player_material = Some(materials.add(StandardMaterial {
         base_color: Color::srgb(0.55, 0.22, 0.78),
+        base_color_texture: painterly.clone(),
         ..default()
     }));
     assets.ai_material = Some(materials.add(StandardMaterial {

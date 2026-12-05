@@ -122,11 +122,15 @@ fn spawn_dim01(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: Option<ResMut<Assets<Image>>>,
     mut assets: ResMut<Dim01Assets>,
     mut run: ResMut<Dim01Run>,
     actions: Option<Res<PlayerActions>>,
 ) {
     *run = Dim01Run::default();
+    // Arte: textura pictórica del proyecto (opcional si no hay Assets<Image>).
+    let painterly =
+        scar_art_style::procedural::optional_painterly_texture(images.as_deref_mut(), 11);
     commands.insert_resource(CombatScore::default());
     let intro_script = load_intro_dialogue();
     let dialogue_state = match actions.as_deref() {
@@ -159,6 +163,7 @@ fn spawn_dim01(
     assets.meteor_material = Some(materials.add(StandardMaterial {
         base_color: Color::srgb(0.85, 0.25, 0.30),
         emissive: LinearRgba::new(0.6, 0.1, 0.1, 1.0),
+        base_color_texture: painterly.clone(),
         ..default()
     }));
     assets.bullet_mesh = Some(meshes.add(Sphere::new(0.18)));

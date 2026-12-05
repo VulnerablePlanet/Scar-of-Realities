@@ -9,10 +9,11 @@ publish.workspace = true
 [dependencies]
 bevy = { workspace = true, features = ["bevy_state", "bevy_asset", "bevy_image", "bevy_pbr", "bevy_render", "keyboard"] }
 scar_core = { workspace = true }
+scar_art_style = { workspace = true }
 scar_audio = { workspace = true }
 scar_kit_platforming = { workspace = true }
 
 [features]
 default = []
-# Compila la dimensiÃ³n aislada (binario de pruebas de la dimensiÃ³n).
+# Compila la dimensiÃƒÂ³n aislada (binario de pruebas de la dimensiÃƒÂ³n).
 standalone = []
