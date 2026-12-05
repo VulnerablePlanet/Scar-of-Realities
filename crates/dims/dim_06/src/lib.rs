@@ -92,15 +92,23 @@ pub struct NoteVisual {
     pub time: f32,
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "sistema Bevy: cada parametro es un recurso o query distinto"
+)]
 fn spawn_dim06(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: Option<ResMut<Assets<Image>>>,
     mut assets: ResMut<Dim06Assets>,
     mut run: ResMut<Dim06Run>,
     mut state: ResMut<RhythmState>,
     mut music: MessageWriter<MusicRequest>,
 ) {
+    // Arte: textura pictórica del proyecto (opcional si no hay Assets<Image>).
+    let painterly =
+        scar_art_style::procedural::optional_painterly_texture(images.as_deref_mut(), 66);
     *run = Dim06Run {
         chart: Chart::pulse(BPM, BEATS, LANES),
         note_entities: Vec::new(),
@@ -116,6 +124,7 @@ fn spawn_dim06(
     assets.hit_material = Some(materials.add(StandardMaterial {
         base_color: Color::srgb(1.0, 0.85, 0.2),
         emissive: LinearRgba::new(2.0, 1.6, 0.2, 1.0),
+        base_color_texture: painterly.clone(),
         ..default()
     }));
 

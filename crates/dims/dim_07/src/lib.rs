@@ -300,15 +300,23 @@ fn spawn_board_entities(
     ));
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "sistema Bevy: cada parametro es un recurso o query distinto"
+)]
 fn spawn_dim07(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: Option<ResMut<Assets<Image>>>,
     mut assets: ResMut<Dim07Assets>,
     mut run: ResMut<Dim07Run>,
     mut input_queue: ResMut<Dim07InputQueue>,
     actions: Option<Res<PlayerActions>>,
 ) {
+    // Arte: textura pictórica del proyecto (opcional si no hay Assets<Image>).
+    let painterly =
+        scar_art_style::procedural::optional_painterly_texture(images.as_deref_mut(), 77);
     *input_queue = actions
         .as_deref()
         .map(Dim07InputQueue::from_actions)
@@ -355,6 +363,7 @@ fn spawn_dim07(
     });
     let crate_material = materials.add(StandardMaterial {
         base_color: Color::srgb(0.76, 0.52, 0.24),
+        base_color_texture: painterly.clone(),
         ..default()
     });
     let crate_on_goal_material = materials.add(StandardMaterial {

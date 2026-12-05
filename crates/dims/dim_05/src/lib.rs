@@ -200,15 +200,23 @@ fn format_hud_text(language: Language, run: &Dim05Run, stealth: &StealthState) -
     }
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "sistema Bevy: cada parametro es un recurso o query distinto"
+)]
 fn spawn_dim05(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: Option<ResMut<Assets<Image>>>,
     mut assets: ResMut<Dim05Assets>,
     mut run: ResMut<Dim05Run>,
     noise: Option<Res<MultiverseNoise>>,
     language: Option<Res<Language>>,
 ) {
+    // Arte: textura pictórica del proyecto (opcional si no hay Assets<Image>).
+    let painterly =
+        scar_art_style::procedural::optional_painterly_texture(images.as_deref_mut(), 55);
     *run = Dim05Run::default();
     commands.insert_resource(StealthState::default());
 
@@ -224,6 +232,7 @@ fn spawn_dim05(
     let player_mesh = meshes.add(Capsule3d::new(0.35, 0.8));
     let player_material = materials.add(StandardMaterial {
         base_color: Color::srgb(0.55, 0.22, 0.78),
+        base_color_texture: painterly.clone(),
         ..default()
     });
     let guard_mesh = meshes.add(Cone::new(0.5, 1.4));
