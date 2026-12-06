@@ -23,6 +23,8 @@ path = "src/main.rs"
 [package.metadata.android]
 package = "com.vulnerableplanet.scarofrealities"
 apk_name = "scar"
+# Sin símbolos de depuración en el APK: es lo que lo hace distribuible.
+strip = "strip"
 # Teléfono real (aarch64). Para el emulador añade "x86_64-linux-android".
 build_targets = ["aarch64-linux-android"]
 assets = "../../assets"

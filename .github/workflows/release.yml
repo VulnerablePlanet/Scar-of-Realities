@@ -64,9 +64,47 @@ jobs:
             *.zip
             *.tar.gz
 
+  package-android:
+    name: package android (aarch64)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Java (requerido por sdkmanager/apksigner)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Android NDK
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          NDK_VERSION="27.2.12479018"
+          EXISTING=$(find "$SDK_ROOT/ndk" -maxdepth 1 -mindepth 1 -type d -name '27.*' 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -z "$EXISTING" ]; then
+            yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+            "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION"
+            EXISTING="$SDK_ROOT/ndk/$NDK_VERSION"
+          fi
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$EXISTING" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@1.98.0
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - name: Instalar cargo-apk
+        run: cargo install cargo-apk --locked
+      - name: Build APK
+        # Firma de debug automática. Para distribuir por Google Play hace falta
+        # un keystore propio ([package.metadata.android.signing.release]).
+        run: cargo apk build -p scar_app --lib --target aarch64-linux-android --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scar-android-arm64
+          path: target/release/apk/*.apk
+
   draft-release:
     name: borrador de release
-    needs: package
+    needs: [package, package-android]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
