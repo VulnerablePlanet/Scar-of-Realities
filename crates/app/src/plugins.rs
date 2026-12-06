@@ -35,7 +35,16 @@ impl PluginGroup for ScarPlugins {
 ///
 /// `CARGO_MANIFEST_DIR` apunta a `crates/app` cuando se compila con cargo; en un
 /// build empaquetado no existe y se usa `assets` junto al ejecutable.
+///
+/// En Android/iOS los assets viajan dentro del paquete y el backend del sistema
+/// los sirve con la ruta por defecto (`assets`): usar la ruta del workspace de
+/// desarrollo haría que no se encontrara ninguno.
 fn workspace_asset_path() -> String {
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        "assets".to_string()
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     match option_env!("CARGO_MANIFEST_DIR") {
         Some(dir) if cfg!(debug_assertions) => {
             format!("{dir}/../../assets")
