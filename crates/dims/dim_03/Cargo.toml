@@ -12,8 +12,10 @@ scar_core = { workspace = true }
 scar_art_style = { workspace = true }
 scar_audio = { workspace = true }
 scar_kit_platforming = { workspace = true }
+scar_kit_animation = { workspace = true }
+scar_kit_scenery = { workspace = true }
 
 [features]
 default = []
-# Compila la dimensiÃƒÂ³n aislada (binario de pruebas de la dimensiÃƒÂ³n).
+# Compila la dimensiÃƒÆ’Ã‚Â³n aislada (binario de pruebas de la dimensiÃƒÆ’Ã‚Â³n).
 standalone = []

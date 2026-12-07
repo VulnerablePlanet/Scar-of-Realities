@@ -11,9 +11,11 @@ use scar_core::dimension::{Dimension, DimensionLifecycle};
 use scar_core::messages::DimensionCompleted;
 use scar_core::plugins::add_shared_plugin;
 use scar_core::states::{CurrentDimension, InGameState};
+use scar_kit_animation::{AnimInput, AnimationKitPlugin, CharacterAnimator};
 use scar_kit_platforming::{
     Goal, JumpState, Platform, PlatformPlayer, PlatformVelocity, PlatformingKitPlugin,
 };
+use scar_kit_scenery::{SceneryMaterials, place_module, room_module, spawn_module};
 
 /// PosiciÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n de inicio del jugador.
 pub const START: Vec3 = Vec3::new(0.0, 6.0, 0.0);
@@ -35,23 +37,33 @@ impl Dimension for Dim03Plugin {
         add_shared_plugin(
             app,
             PlatformingKitPlugin::for_dimension(CurrentDimension::Dim03),
-        )
-        .init_resource::<Dim03Run>()
-        .add_systems(
-            OnEnter(CurrentDimension::Dim03),
-            spawn_dim03.in_set(DimensionLifecycle::Load),
-        )
-        .add_systems(
-            Update,
-            (
-                dim03_fall_reset,
-                dim03_reach_goal,
-                dim03_timer,
-                dim03_jump_sfx,
-            )
-                .chain()
-                .run_if(in_state(CurrentDimension::Dim03)),
         );
+        add_shared_plugin(
+            app,
+            AnimationKitPlugin::for_dimension(CurrentDimension::Dim03),
+        );
+        add_shared_plugin(
+            app,
+            scar_kit_scenery::SceneryKitPlugin::for_dimension(CurrentDimension::Dim03),
+        );
+        app.init_resource::<Dim03Run>()
+            .add_systems(
+                OnEnter(CurrentDimension::Dim03),
+                spawn_dim03.in_set(DimensionLifecycle::Load),
+            )
+            .add_systems(
+                Update,
+                (
+                    dim03_fall_reset,
+                    dim03_reach_goal,
+                    dim03_timer,
+                    dim03_jump_sfx,
+                    // Alimenta la animación antes de que el kit la evalúe.
+                    dim03_feed_anim_input.before(scar_kit_animation::update_animators),
+                )
+                    .chain()
+                    .run_if(in_state(CurrentDimension::Dim03)),
+            );
     }
 }
 
@@ -80,6 +92,7 @@ fn spawn_dim03(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: Option<ResMut<Assets<Image>>>,
     mut assets: ResMut<Dim03Assets>,
+    mut scenery: ResMut<SceneryMaterials>,
 ) {
     commands.insert_resource(Dim03Run::default());
     // Arte: textura pictórica del proyecto (opcional si no hay Assets<Image>).
@@ -177,22 +190,62 @@ fn spawn_dim03(
         ));
     }
 
-    // Jugador.
+    // Jugador: entidad de gameplay + hijo visual animado.
+    //
+    // La animación escribe la Transform del hijo, no la del jugador: si
+    // compartieran entidad, la pose pisaría el movimiento del kit.
     let (Some(player_mesh), Some(player_material)) =
         (assets.player_mesh.clone(), assets.player_material.clone())
     else {
         return;
     };
+    let player = commands
+        .spawn((
+            Name::new("dim_03_player"),
+            PlatformPlayer,
+            PlatformVelocity::default(),
+            JumpState::default(),
+            Transform::from_translation(START),
+            Visibility::default(),
+            DespawnOnExit(InGameState::Dimension),
+        ))
+        .id();
     commands.spawn((
-        Name::new("dim_03_player"),
-        PlatformPlayer,
-        PlatformVelocity::default(),
-        JumpState::default(),
+        Name::new("dim_03_player_visual"),
+        ChildOf(player),
+        AnimInput::default(),
+        CharacterAnimator::default(),
         Mesh3d(player_mesh),
         MeshMaterial3d(player_material),
-        Transform::from_translation(START),
+        Transform::default(),
         DespawnOnExit(InGameState::Dimension),
     ));
+
+    // Escenario modular decorativo detrás de la zona jugable.
+    let cube = meshes.add(Cuboid::default());
+    let placed = place_module(&room_module(), Vec3::new(0.0, 0.0, -8.0), 0.0);
+    spawn_module(
+        &mut commands,
+        &placed,
+        &cube,
+        &mut scenery,
+        &mut materials,
+        painterly.clone(),
+    );
+}
+
+/// Alimenta la animación del hijo visual con el estado del jugador.
+fn dim03_feed_anim_input(
+    players: Query<(&PlatformVelocity, &JumpState)>,
+    mut visuals: Query<(&ChildOf, &mut AnimInput)>,
+) {
+    for (parent, mut input) in &mut visuals {
+        let Ok((velocity, jump)) = players.get(parent.parent()) else {
+            continue;
+        };
+        input.speed = Vec2::new(velocity.linear.x, velocity.linear.z).length();
+        input.grounded = jump.grounded;
+    }
 }
 
 /// Si el jugador cae del mapa se le recoloca en el inicio.
@@ -347,6 +400,74 @@ mod tests {
         assert!(app.world().resource::<Dim03Run>().completed);
         let messages = app.world().resource::<Messages<DimensionCompleted>>();
         assert_eq!(messages.len(), 1, "debe emitirse una sola vez");
+    }
+
+    #[test]
+    fn player_visual_is_animated_from_gameplay_state() {
+        let mut app = headless_app();
+        enter_dim03(&mut app);
+        let player_entity = app
+            .world_mut()
+            .query_filtered::<&ChildOf, With<AnimInput>>()
+            .single(app.world())
+            .unwrap()
+            .parent();
+
+        // En el suelo y quieto -> Idle.
+        {
+            let mut jump = app.world_mut().get_mut::<JumpState>(player_entity).unwrap();
+            jump.grounded = true;
+            let mut velocity = app
+                .world_mut()
+                .get_mut::<PlatformVelocity>(player_entity)
+                .unwrap();
+            velocity.linear = Vec3::ZERO;
+        }
+        app.update();
+        {
+            let mut visuals = app
+                .world_mut()
+                .query_filtered::<&CharacterAnimator, With<AnimInput>>();
+            assert_eq!(
+                visuals.single(app.world()).unwrap().state,
+                scar_kit_animation::AnimState::Idle
+            );
+        }
+
+        // En el aire -> Fall.
+        app.world_mut()
+            .get_mut::<JumpState>(player_entity)
+            .unwrap()
+            .grounded = false;
+        app.update();
+        let mut visuals = app
+            .world_mut()
+            .query_filtered::<&CharacterAnimator, With<AnimInput>>();
+        assert_eq!(
+            visuals.single(app.world()).unwrap().state,
+            scar_kit_animation::AnimState::Fall
+        );
+    }
+
+    #[test]
+    fn scenery_module_is_placed() {
+        let mut app = headless_app();
+        let before = app
+            .world_mut()
+            .query_filtered::<Entity, With<Mesh3d>>()
+            .iter(app.world())
+            .count();
+        enter_dim03(&mut app);
+        let after = app
+            .world_mut()
+            .query_filtered::<Entity, With<Mesh3d>>()
+            .iter(app.world())
+            .count();
+        let pieces = room_module().pieces.len();
+        assert!(
+            after >= before + pieces,
+            "faltan piezas del módulo: antes {before}, después {after}, piezas {pieces}"
+        );
     }
 
     #[test]

@@ -5295,7 +5295,9 @@ dependencies = [
  "scar_art_style",
  "scar_audio",
  "scar_core",
+ "scar_kit_animation",
  "scar_kit_platforming",
+ "scar_kit_scenery",
 ]
 
 [[package]]
