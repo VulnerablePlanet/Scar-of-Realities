@@ -173,5 +173,25 @@ Nota técnica: `scar_core::localization` centraliza las tablas `ES_RON` y `EN_RO
 
 Nota de integración: al fusionarse ambas ramas, el esquema del save quedó en **v3** (v1 inicial -> v2 controles -> v3 idioma) con migraciones encadenadas `migrate_1_to_2` y `migrate_2_to_3`. En Ajustes conviven las filas de reasignación y la de idioma; el cambio de idioma se aplica en caliente al abrir de nuevo el panel.
 
+## Décimo slice: kits de animación y de escenario modular
+
+| Entregable | Estado | Evidencia |
+|---|---|---|
+| Kit de animación por estados (`AnimState`, `AnimInput`, pose procedural, `AnimationChanged`) | hecho | `crates/kits/animation` (7 tests) |
+| Kit de escenario modular (`SceneryModule` en RON, colocación determinista, materiales por tipo) | hecho | `crates/kits/scenery` (7 tests) |
+
+Nota técnica: el kit de animación no habla de clips ni de glTF: el gameplay
+alimenta `AnimInput` y el kit decide el estado. Hoy la representación es una
+pose procedural determinista (bob al correr, estirar al saltar, parpadeo al
+recibir daño) y mañana el mismo `AnimationChanged` puede disparar un
+`AnimationPlayer` con clips reales, sin cambiar la API. El kit de escenario
+describe los niveles como datos (`SceneryModule` con piezas tipadas, cargable en
+RON con respaldo si el archivo falla) y solo alinea el **origen** del módulo a la
+rejilla: alinear cada pieza por separado deformaba el módulo.
+
+Actualización de dependencias: `serde_json` 1.0.154 -> 1.0.157 por dos
+advisories de RUSTSEC detectados por `cargo deny` (dependencia transitiva de
+`bevy_gltf`, `bevy_remote` y `cargo_metadata`, no de los kits nuevos).
+
 
 
