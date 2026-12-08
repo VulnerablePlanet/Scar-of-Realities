@@ -15,7 +15,8 @@ pub mod mix;
 
 use bevy::audio::{AudioSink, AudioSinkPlayback, PlaybackSettings, Volume};
 use bevy::prelude::*;
-use scar_core::states::AppState;
+use bevy::state::state_scoped::DespawnOnExit;
+use scar_core::states::{AppState, InGameState};
 
 /// Volumen de música y efectos por separado (persistido en el save).
 #[derive(Resource, Debug, Clone)]
@@ -158,10 +159,11 @@ impl Plugin for AudioPlugin {
                     handle_music_requests,
                     handle_sfx_requests,
                     update_song_clock,
-                    apply_settings_changes,
                 )
                     .run_if(in_state(AppState::InGame)),
-            );
+            )
+            // Sin filtro de estado: los ajustes se cambian en el menú, no en partida.
+            .add_systems(Update, apply_settings_changes);
     }
 }
 
@@ -187,6 +189,8 @@ fn handle_music_requests(
             MusicPlayer,
             AudioPlayer::new(asset_server.load(path)),
             PlaybackSettings::LOOP.with_volume(settings.music()),
+            // La música de una dimensión no debe seguir en el Hub ni en el menú.
+            DespawnOnExit(InGameState::Dimension),
         ));
         // Canción nueva: la posición anterior deja de valer.
         clock.start();

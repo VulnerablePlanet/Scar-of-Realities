@@ -9,9 +9,10 @@
 //!   spawn/despawn, en `Update`.
 
 use bevy::prelude::*;
+use bevy::state::state_scoped::DespawnOnExit;
 use scar_core::input::{PlayerAction, PlayerActions};
 use scar_core::messages::PlayerModifiers;
-use scar_core::states::CurrentDimension;
+use scar_core::states::{CurrentDimension, InGameState};
 
 /// Velocidad mÃƒÂ¡xima de la nave en unidades por segundo.
 pub const SHIP_SPEED: f32 = 14.0;
@@ -120,7 +121,9 @@ impl scar_core::plugins::SharedKitPlugin for CombatKitPlugin {
                 despawn_expired,
                 cull_far_entities,
             )
-                .run_if(in_state(state)),
+                .run_if(in_state(state))
+                // En pausa no se dispara ni se consumen vidas.
+                .run_if(scar_core::time::game_not_paused),
         );
     }
 }
@@ -205,6 +208,8 @@ pub fn player_shoot(
         Transform::from_translation(transform.translation + forward * 1.2),
         Velocity(forward * BULLET_SPEED),
         Lifetime(Timer::from_seconds(BULLET_LIFETIME, TimerMode::Once)),
+        // Sin esto las balas en vuelo sobrevivían al salir de la dimensión.
+        DespawnOnExit(InGameState::Dimension),
     ));
 }
 

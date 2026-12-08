@@ -10,6 +10,7 @@ pub mod messages;
 pub mod noise;
 pub mod plugins;
 pub mod states;
+pub mod time;
 
 use bevy::prelude::*;
 

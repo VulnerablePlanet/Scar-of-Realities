@@ -284,6 +284,10 @@ fn dim09_score_shots(
 ) {
     for (bullet_entity, bullet_transform) in &bullets {
         for (target_entity, target_transform, mut health) in &mut targets {
+            // Ya destruido por otra bala del mismo frame (despawn diferido).
+            if health.current <= 0 {
+                continue;
+            }
             if bullet_transform
                 .translation
                 .distance(target_transform.translation)

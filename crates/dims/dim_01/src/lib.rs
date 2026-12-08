@@ -254,6 +254,11 @@ fn dim01_bullet_hits(
 ) {
     for (bullet_entity, bullet_transform) in &bullets {
         for (meteor_entity, meteor_transform, mut health) in &mut meteors {
+            // Dos balas en el mismo frame: el meteoro ya está destruido (despawn
+            // diferido) y sin esto se contaba dos veces.
+            if health.current <= 0 {
+                continue;
+            }
             if bullet_transform
                 .translation
                 .distance(meteor_transform.translation)

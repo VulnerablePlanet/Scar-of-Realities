@@ -62,7 +62,9 @@ impl Dimension for Dim06Plugin {
                     dim06_finish,
                 )
                     .chain()
-                    .run_if(in_state(CurrentDimension::Dim06)),
+                    .run_if(in_state(CurrentDimension::Dim06))
+                    // En pausa no expiran notas ni se juzga.
+                    .run_if(scar_core::time::game_not_paused),
             );
     }
 }
@@ -105,7 +107,11 @@ fn spawn_dim06(
     mut run: ResMut<Dim06Run>,
     mut state: ResMut<RhythmState>,
     mut music: MessageWriter<MusicRequest>,
+    mut clock: ResMut<SongClock>,
 ) {
+    // Invalida la posición de una visita anterior: si el reloj llega a esta
+    // dimensión con un valor viejo, `dim06_finish` podría terminar al entrar.
+    clock.start();
     // Arte: textura pictórica del proyecto (opcional si no hay Assets<Image>).
     let painterly =
         scar_art_style::procedural::optional_painterly_texture(images.as_deref_mut(), 66);

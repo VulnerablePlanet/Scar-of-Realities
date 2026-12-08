@@ -27,6 +27,7 @@ impl Plugin for UiPlugin {
         app.init_resource::<EndingState>()
             .init_resource::<ActiveDockPrompt>()
             .add_systems(OnEnter(AppState::InGame), spawn_hud)
+            .add_systems(OnExit(AppState::InGame), reset_ending_on_exit)
             .add_systems(OnEnter(InGameState::Hub), spawn_hub_prompt)
             .add_plugins(menus::MenusPlugin)
             .add_systems(Update, sync_localized_texts)
@@ -128,6 +129,14 @@ fn ending_input(
     if ending.visible && actions.just_pressed(PlayerAction::Interact) {
         next.set(AppState::Menu);
     }
+}
+
+/// Reinicia el aviso de final al salir de la partida.
+///
+/// Sin esto, tras volver al menú y reentrar, el primer Enter devolvía al menú
+/// aunque el final no estuviera ya en pantalla.
+fn reset_ending_on_exit(mut ending: ResMut<EndingState>) {
+    ending.visible = false;
 }
 
 /// Marcador del texto del HUD.

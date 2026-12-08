@@ -75,8 +75,11 @@ impl CompletedDimensions {
     }
 
     /// Reconstruye el progreso desde un save.
+    ///
+    /// **Une**, no borra: el save puede estar desactualizado en el mismo frame
+    /// en que se completa una dimensión y `clear()` perdía ese progreso recién
+    /// ganado. Para empezar partida nueva se usa [`Self::reset`].
     pub fn restore_from(&mut self, data: &scar_save::SaveData) {
-        self.0.clear();
         for progress in &data.dimensions {
             if !progress.completed {
                 continue;
@@ -89,6 +92,11 @@ impl CompletedDimensions {
                 self.0.insert(dimension);
             }
         }
+    }
+
+    /// Vacía el progreso (partida nueva).
+    pub fn reset(&mut self) {
+        self.0.clear();
     }
 
     pub fn count_in_ring(&self, ring: u8) -> usize {
@@ -159,7 +167,9 @@ impl Plugin for HubPlugin {
                     hub_enter_dimension,
                 )
                     .chain()
-                    .run_if(in_state(InGameState::Hub)),
+                    .run_if(in_state(InGameState::Hub))
+                    // En pausa no se vuela ni se entra a una dimensión.
+                    .run_if(scar_core::time::game_not_paused),
             )
             .add_systems(OnExit(InGameState::Hub), despawn_hub);
     }

@@ -52,6 +52,10 @@ impl Dimension for Dim03Plugin {
                 spawn_dim03.in_set(DimensionLifecycle::Load),
             )
             .add_systems(
+                OnExit(InGameState::Dimension),
+                dim03_clear_scenery_materials,
+            )
+            .add_systems(
                 Update,
                 (
                     dim03_fall_reset,
@@ -224,7 +228,7 @@ fn spawn_dim03(
     // Escenario modular decorativo detrás de la zona jugable.
     let cube = meshes.add(Cuboid::default());
     let placed = place_module(&room_module(), Vec3::new(0.0, 0.0, -8.0), 0.0);
-    spawn_module(
+    let spawned = spawn_module(
         &mut commands,
         &placed,
         &cube,
@@ -232,6 +236,18 @@ fn spawn_dim03(
         &mut materials,
         painterly.clone(),
     );
+    // Las piezas deben morir al salir de la dimensión: sin esto se acumulaban
+    // en cada ciclo entrar/salir.
+    for entity in spawned {
+        commands
+            .entity(entity)
+            .insert(DespawnOnExit(InGameState::Dimension));
+    }
+}
+
+/// Libera los materiales del escenario al salir (si no, retienen sus handles).
+fn dim03_clear_scenery_materials(mut scenery: ResMut<SceneryMaterials>) {
+    scenery.handles.clear();
 }
 
 /// Alimenta la animación del hijo visual con el estado del jugador.

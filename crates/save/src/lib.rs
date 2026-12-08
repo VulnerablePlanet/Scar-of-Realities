@@ -371,6 +371,9 @@ fn apply_loaded_save(params: &mut LoadSaveParams, reset_on_empty: bool) {
     match read_save(&params.settings) {
         Ok(Some(data)) => {
             if let Some(mods) = params.modifiers.as_deref_mut() {
+                // Reinicia antes de aplicar: al cambiar de ranura los Ecos de la
+                // anterior no deben seguir activos.
+                *mods = PlayerModifiers::default();
                 for echo in data.echoes.iter_ids() {
                     mods.apply(echo);
                 }
@@ -388,6 +391,9 @@ fn apply_loaded_save(params: &mut LoadSaveParams, reset_on_empty: bool) {
         }
         Ok(None) => {
             if reset_on_empty {
+                if let Some(mods) = params.modifiers.as_deref_mut() {
+                    *mods = PlayerModifiers::default();
+                }
                 let defaults = KeyBindings::default();
                 if let Some(kb) = params.key_bindings.as_deref_mut() {
                     *kb = defaults.clone();
@@ -412,6 +418,9 @@ fn apply_loaded_save(params: &mut LoadSaveParams, reset_on_empty: bool) {
             // Un save roto no tumba el juego.
             tracing::error!("save no cargado: {error}");
             if reset_on_empty {
+                if let Some(mods) = params.modifiers.as_deref_mut() {
+                    *mods = PlayerModifiers::default();
+                }
                 let defaults = KeyBindings::default();
                 if let Some(kb) = params.key_bindings.as_deref_mut() {
                     *kb = defaults.clone();
