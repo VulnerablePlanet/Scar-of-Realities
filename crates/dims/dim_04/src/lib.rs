@@ -438,16 +438,16 @@ fn position_racers(
     let Ok(mut progress) = players.single_mut() else {
         return;
     };
+    // Clasificación comparable: terminado primero, luego vueltas y checkpoint.
+    // Se calcula también sin haber terminado, para que el HUD no mienta.
+    let rank = |p: &RaceProgress| (p.finished, p.laps, p.next_checkpoint);
+    let ahead = ai
+        .iter()
+        .filter(|other| rank(other) > rank(&progress))
+        .count() as u32;
+    progress.place = ahead + 1;
+
     if progress.finished && !run.finished {
-        let ahead = ai
-            .iter()
-            .filter(|other| {
-                other.laps > progress.laps
-                    || (other.laps == progress.laps
-                        && other.next_checkpoint > progress.next_checkpoint)
-            })
-            .count() as u32;
-        progress.place = ahead + 1;
         run.finished = true;
         run.player_place = progress.place;
         writer.write(DimensionCompleted {

@@ -171,6 +171,8 @@ impl Plugin for HubPlugin {
                     // En pausa no se vuela ni se entra a una dimensión.
                     .run_if(scar_core::time::game_not_paused),
             )
+            // Sin filtro de estado: el mensaje llega desde el menú.
+            .add_systems(Update, handle_new_game_progress)
             .add_systems(OnExit(InGameState::Hub), despawn_hub);
     }
 }
@@ -452,6 +454,16 @@ fn hub_on_dimension_completed(
             game_completed.write(scar_core::messages::GameCompleted);
         }
         next.set(InGameState::Hub);
+    }
+}
+
+/// Empezar partida nueva vacía el progreso de anillos.
+fn handle_new_game_progress(
+    mut requests: MessageReader<scar_core::messages::NewGameRequested>,
+    mut progress: ResMut<CompletedDimensions>,
+) {
+    if requests.read().count() > 0 {
+        progress.reset();
     }
 }
 

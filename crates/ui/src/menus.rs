@@ -555,6 +555,7 @@ struct MainMenuInputParams<'w, 's> {
     next_app: ResMut<'w, NextState<AppState>>,
     next_ingame: ResMut<'w, NextState<InGameState>>,
     next_settings: ResMut<'w, NextState<SettingsScreen>>,
+    new_game: MessageWriter<'w, scar_core::messages::NewGameRequested>,
     #[allow(dead_code)]
     _marker: std::marker::PhantomData<&'s ()>,
     app_exit: MessageWriter<'w, AppExit>,
@@ -588,7 +589,13 @@ fn handle_main_menu_input(mut params: MainMenuInputParams) {
     };
 
     match option {
-        MainMenuOption::Play | MainMenuOption::Continue => {
+        MainMenuOption::Play => {
+            // Jugar empieza de cero; Continuar mantiene la partida.
+            params.new_game.write(scar_core::messages::NewGameRequested);
+            params.next_app.set(AppState::InGame);
+            params.next_ingame.set(InGameState::Hub);
+        }
+        MainMenuOption::Continue => {
             params.next_app.set(AppState::InGame);
             params.next_ingame.set(InGameState::Hub);
         }

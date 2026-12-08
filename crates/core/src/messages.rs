@@ -52,6 +52,13 @@ pub enum EchoId {
     Glide,
 }
 
+/// El jugador pidió empezar una partida nueva desde el menú.
+///
+/// Lo consumen el save (reinicia los datos) y el Hub (reinicia el progreso);
+/// "Continuar" no lo emite.
+#[derive(Message, Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct NewGameRequested;
+
 /// El jugador completó todas las dimensiones: el bucle se cierra.
 ///
 /// Lo emite el Hub y lo consumen la UI (pantalla de cierre) y el save.

@@ -1,4 +1,4 @@
-//! Tests de la UI headless: menú principal, HUD y pausa sin ventana ni GPU.
+//! Tests de la UI headless: menÃº principal, HUD y pausa sin ventana ni GPU.
 
 use bevy::app::AppExit;
 use bevy::input::ButtonInput;
@@ -28,6 +28,7 @@ fn headless_app() -> App {
         .init_resource::<PlayerActions>()
         .init_resource::<Language>()
         .add_message::<DimensionCompleted>()
+        .add_message::<scar_core::messages::NewGameRequested>()
         .add_message::<EchoUnlocked>()
         .add_message::<DockPrompt>()
         .add_message::<SaveAvailable>()
@@ -95,7 +96,7 @@ fn hud_spawns_and_despawns_with_state() {
     assert_eq!(
         count_named(&mut app, "main_menu"),
         1,
-        "el menú principal debe aparecer en AppState::Menu"
+        "el menÃº principal debe aparecer en AppState::Menu"
     );
 }
 
@@ -151,7 +152,7 @@ fn main_menu_shows_continue_only_when_save_is_available() {
         ]
     );
 
-    // Navegar a "Continuar" (índice 1) y confirmar.
+    // Navegar a "Continuar" (Ã­ndice 1) y confirmar.
     tap_action(&mut app, PlayerAction::MoveBack);
     assert_eq!(app.world().resource::<MainMenuSelection>().index, 1);
     tap_action(&mut app, PlayerAction::Interact);
@@ -189,14 +190,14 @@ fn main_menu_settings_opens_settings_screen() {
     let mut app = headless_app();
     goto(&mut app, AppState::Menu);
 
-    // Sin save: índice 1 es "Ajustes".
+    // Sin save: Ã­ndice 1 es "Ajustes".
     tap_action(&mut app, PlayerAction::MoveBack);
     tap_action(&mut app, PlayerAction::Interact);
 
     assert_eq!(
         *app.world().resource::<State<AppState>>().get(),
         AppState::Menu,
-        "los ajustes son un overlay del menú"
+        "los ajustes son un overlay del menÃº"
     );
     assert_eq!(
         *app.world().resource::<State<SettingsScreen>>().get(),
@@ -204,7 +205,7 @@ fn main_menu_settings_opens_settings_screen() {
     );
     assert_eq!(count_named(&mut app, "settings_screen"), 1);
 
-    // Esc cierra y el menú principal sigue ahí.
+    // Esc cierra y el menÃº principal sigue ahÃ­.
     tap_action(&mut app, PlayerAction::Pause);
     assert_eq!(
         *app.world().resource::<State<SettingsScreen>>().get(),
@@ -241,7 +242,7 @@ fn main_menu_quit_emits_app_exit_success() {
     let mut app = headless_app();
     goto(&mut app, AppState::Menu);
 
-    // Con MoveForward desde índice 0 hace wrap hasta "Salir".
+    // Con MoveForward desde Ã­ndice 0 hace wrap hasta "Salir".
     tap_action(&mut app, PlayerAction::MoveForward);
     app.world_mut()
         .resource_mut::<PlayerActions>()
@@ -294,7 +295,7 @@ fn pause_does_not_trigger_outside_in_game() {
     assert_eq!(
         *app.world().resource::<State<PauseState>>().get(),
         PauseState::Running,
-        "en el menú no se pausa"
+        "en el menÃº no se pausa"
     );
 }
 
@@ -321,7 +322,7 @@ fn pause_return_to_menu_unpauses_virtual_time() {
         vec![PauseMenuOption::Resume, PauseMenuOption::ReturnToMenu]
     );
 
-    // Bajar a "Volver al menú" y confirmar.
+    // Bajar a "Volver al menÃº" y confirmar.
     tap_action(&mut app, PlayerAction::MoveBack);
     tap_action(&mut app, PlayerAction::Interact);
 
@@ -340,7 +341,7 @@ fn pause_return_to_menu_unpauses_virtual_time() {
     let after = app.world().resource::<Time<Virtual>>().elapsed_secs();
     assert!(
         after > before,
-        "el tiempo virtual debe avanzar tras volver al menú ({before} -> {after})"
+        "el tiempo virtual debe avanzar tras volver al menÃº ({before} -> {after})"
     );
 }
 
@@ -364,7 +365,7 @@ fn dock_prompt_shows_lock_reason() {
         "{texts:?}"
     );
 
-    // Al desbloquearse muestra la invitación a entrar.
+    // Al desbloquearse muestra la invitaciÃ³n a entrar.
     app.world_mut().write_message(DockPrompt {
         dimension: Some(CurrentDimension::Dim08),
         locked: false,
@@ -399,7 +400,7 @@ fn ending_screen_appears_once_and_returns_to_menu() {
     );
     assert!(app.world().resource::<scar_ui::EndingState>().visible);
 
-    // Enter vuelve al menú principal.
+    // Enter vuelve al menÃº principal.
     tap_action(&mut app, PlayerAction::Interact);
     assert_eq!(
         *app.world().resource::<State<AppState>>().get(),
@@ -419,6 +420,7 @@ fn headless_app_with_input() -> App {
         .init_resource::<ButtonInput<GamepadButton>>()
         .add_plugins(KeyboardActionPlugin)
         .add_message::<DimensionCompleted>()
+        .add_message::<scar_core::messages::NewGameRequested>()
         .add_message::<EchoUnlocked>()
         .add_message::<DockPrompt>()
         .add_message::<SaveAvailable>()
@@ -482,7 +484,7 @@ fn navigate_to_settings_option(app: &mut App, target: SettingsOption) {
     let target_index = SettingsOption::ALL
         .iter()
         .position(|opt| *opt == target)
-        .expect("opción presente en SettingsOption::ALL");
+        .expect("opciÃ³n presente en SettingsOption::ALL");
     let current = app.world().resource::<SettingsSelection>().index;
     let steps = (target_index + SettingsOption::ALL.len() - current) % SettingsOption::ALL.len();
     for _ in 0..steps {
@@ -499,7 +501,7 @@ fn settings_value_for(app: &mut App, target: SettingsOption) -> String {
     query
         .iter(app.world())
         .find_map(|(marker, text)| (marker.option == target).then(|| text.0.clone()))
-        .expect("texto de opción presente en Ajustes")
+        .expect("texto de opciÃ³n presente en Ajustes")
 }
 
 #[test]
@@ -529,7 +531,7 @@ fn settings_rebind_captures_next_key_and_changes_action() {
         &[KeyCode::KeyK]
     );
 
-    // Space ya no dispara, pero KeyK sí.
+    // Space ya no dispara, pero KeyK sÃ­.
     app.world_mut()
         .resource_mut::<ButtonInput<KeyCode>>()
         .press(KeyCode::Space);
@@ -602,7 +604,7 @@ fn settings_rebind_escape_cancels_without_closing_settings() {
         SettingsScreen::Open
     );
 
-    // Una segunda pulsación de Esc sí cierra Ajustes.
+    // Una segunda pulsaciÃ³n de Esc sÃ­ cierra Ajustes.
     tap_key(&mut app, KeyCode::Escape);
     assert_eq!(
         *app.world().resource::<State<SettingsScreen>>().get(),
@@ -644,7 +646,7 @@ fn language_option_switches_language_in_settings() {
     let mut app = headless_app();
     goto(&mut app, AppState::Menu);
 
-    // Abrir Ajustes (índice 1 sin save).
+    // Abrir Ajustes (Ã­ndice 1 sin save).
     tap_action(&mut app, PlayerAction::MoveBack);
     tap_action(&mut app, PlayerAction::Interact);
     assert_eq!(
@@ -656,7 +658,7 @@ fn language_option_switches_language_in_settings() {
     let target_index = SettingsOption::ALL
         .iter()
         .position(|option| *option == SettingsOption::Language)
-        .expect("Idioma está en la lista");
+        .expect("Idioma estÃ¡ en la lista");
     for _ in 0..target_index {
         tap_action(&mut app, PlayerAction::MoveBack);
     }
@@ -673,7 +675,7 @@ fn language_option_switches_language_in_settings() {
     let texts = all_texts(&mut app);
     assert!(texts.iter().any(|text| text == "English"), "{texts:?}");
 
-    // Y vuelve al español.
+    // Y vuelve al espaÃ±ol.
     tap_action(&mut app, PlayerAction::MoveRight);
     assert_eq!(*app.world().resource::<Language>(), Language::Es);
 }

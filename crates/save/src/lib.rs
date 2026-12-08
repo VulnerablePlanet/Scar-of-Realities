@@ -126,11 +126,13 @@ impl Plugin for SavePlugin {
             .add_message::<DimensionCompleted>()
             .add_message::<EchoUnlocked>()
             .add_message::<DimensionFailed>()
+            .add_message::<scar_core::messages::NewGameRequested>()
             .add_systems(Startup, load_save_on_startup)
             .add_systems(OnEnter(AppState::Menu), publish_save_available_on_menu)
             .add_systems(
                 Update,
                 (
+                    handle_new_game_request,
                     track_game_events_for_save,
                     handle_save_requests,
                     handle_load_requests,
@@ -461,6 +463,22 @@ struct TrackSaveEventsParams<'w, 's> {
     synced_language: ResMut<'w, SyncedLanguage>,
     current: ResMut<'w, CurrentSave>,
     requests: MessageWriter<'w, SaveRequested>,
+}
+
+/// Empezar partida nueva reinicia el save y los Ecos activos.
+fn handle_new_game_request(
+    mut requests: MessageReader<scar_core::messages::NewGameRequested>,
+    mut modifiers: Option<ResMut<PlayerModifiers>>,
+    mut requested: MessageWriter<SaveRequested>,
+) {
+    if requests.read().count() == 0 {
+        return;
+    }
+    if let Some(mods) = modifiers.as_deref_mut() {
+        *mods = PlayerModifiers::default();
+    }
+    // Se pide un save vacío: sobrescribe el archivo de la partida anterior.
+    requested.write(SaveRequested(empty_save()));
 }
 
 fn track_game_events_for_save(mut params: TrackSaveEventsParams) {
