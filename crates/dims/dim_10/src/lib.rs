@@ -410,7 +410,7 @@ fn dim10_update_hud(run: Res<Dim10Run>, mut hud: Query<&mut Text, With<Dim10HudT
 fn dim10_reach_goal(
     player: Query<&Transform, With<PlatformPlayer>>,
     goal: Query<&Transform, With<Goal>>,
-    run: Res<Dim10Run>,
+    mut run: ResMut<Dim10Run>,
     mut writer: MessageWriter<DimensionCompleted>,
 ) {
     if run.finished || run.orbs < TOTAL_ORBS {
@@ -422,6 +422,8 @@ fn dim10_reach_goal(
     if player.translation.distance(goal.translation) > GOAL_RADIUS {
         return;
     }
+    // Marcar ANTES de emitir: sin esto el mensaje salía cada frame en la meta.
+    run.finished = true;
     writer.write(DimensionCompleted {
         dimension: CurrentDimension::Dim10,
         success: true,
@@ -436,13 +438,15 @@ fn dim10_reach_goal(
 fn dim10_fall_reset(
     modifiers: Res<PlayerModifiers>,
     mut run: ResMut<Dim10Run>,
-    mut player: Query<&mut Transform, With<PlatformPlayer>>,
+    mut player: Query<(&mut Transform, &mut PlatformVelocity), With<PlatformPlayer>>,
 ) {
-    for mut transform in &mut player {
+    for (mut transform, mut velocity) in &mut player {
         if transform.translation.y >= FALL_LIMIT {
             continue;
         }
         transform.translation = START;
+        // Sin esto el jugador reaparecía conservando la velocidad de caída.
+        velocity.linear = Vec3::ZERO;
         if modifiers.shield && !run.shield_used {
             run.shield_used = true;
         } else {

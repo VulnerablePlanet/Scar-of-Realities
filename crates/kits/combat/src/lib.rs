@@ -98,25 +98,30 @@ impl CombatKitPlugin {
 
 impl Plugin for CombatKitPlugin {
     fn build(&self, app: &mut App) {
-        let state = self.state;
         app.init_resource::<CombatScore>()
-            .init_resource::<ArenaHalfExtent>()
-            .add_systems(
-                FixedUpdate,
-                (apply_velocity, move_player, wrap_player_in_arena)
-                    .chain()
-                    .run_if(in_state(state)),
+            .init_resource::<ArenaHalfExtent>();
+    }
+}
+
+impl scar_core::plugins::SharedKitPlugin for CombatKitPlugin {
+    fn register_systems(&self, app: &mut App) {
+        let state = self.state;
+        app.add_systems(
+            FixedUpdate,
+            (apply_velocity, move_player, wrap_player_in_arena)
+                .chain()
+                .run_if(in_state(state)),
+        )
+        .add_systems(
+            Update,
+            (
+                player_shoot,
+                tick_lifetimes,
+                despawn_expired,
+                cull_far_entities,
             )
-            .add_systems(
-                Update,
-                (
-                    player_shoot,
-                    tick_lifetimes,
-                    despawn_expired,
-                    cull_far_entities,
-                )
-                    .run_if(in_state(state)),
-            );
+                .run_if(in_state(state)),
+        );
     }
 }
 

@@ -83,7 +83,11 @@ impl PlatformingKitPlugin {
 }
 
 impl Plugin for PlatformingKitPlugin {
-    fn build(&self, app: &mut App) {
+    fn build(&self, _app: &mut App) {}
+}
+
+impl scar_core::plugins::SharedKitPlugin for PlatformingKitPlugin {
+    fn register_systems(&self, app: &mut App) {
         let state = self.state;
         app.add_systems(
             FixedUpdate,

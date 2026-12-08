@@ -238,8 +238,14 @@ impl StealthKitPlugin {
 
 impl Plugin for StealthKitPlugin {
     fn build(&self, app: &mut App) {
+        app.init_resource::<StealthState>();
+    }
+}
+
+impl scar_core::plugins::SharedKitPlugin for StealthKitPlugin {
+    fn register_systems(&self, app: &mut App) {
         let state = self.state;
-        app.init_resource::<StealthState>().add_systems(
+        app.add_systems(
             FixedUpdate,
             (move_guards, update_guards).chain().run_if(in_state(state)),
         );
@@ -572,8 +578,12 @@ mod tests {
             .init_resource::<Time>()
             .init_state::<AppState>()
             .add_sub_state::<InGameState>()
-            .add_sub_state::<CurrentDimension>()
-            .add_plugins(StealthKitPlugin::for_dimension(CurrentDimension::Dim05));
+            .add_sub_state::<CurrentDimension>();
+        // Mismo camino que la app: registra sistemas y recursos.
+        scar_core::plugins::add_shared_plugin(
+            &mut app,
+            StealthKitPlugin::for_dimension(CurrentDimension::Dim05),
+        );
 
         app.world_mut()
             .resource_mut::<NextState<AppState>>()

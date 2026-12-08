@@ -86,15 +86,20 @@ impl RacingKitPlugin {
 
 impl Plugin for RacingKitPlugin {
     fn build(&self, app: &mut App) {
+        app.init_resource::<RaceState>();
+    }
+}
+
+impl scar_core::plugins::SharedKitPlugin for RacingKitPlugin {
+    fn register_systems(&self, app: &mut App) {
         let state = self.state;
-        app.init_resource::<RaceState>()
-            .add_systems(
-                FixedUpdate,
-                (move_racers, check_checkpoints)
-                    .chain()
-                    .run_if(in_state(state)),
-            )
-            .add_systems(Update, ai_steer.run_if(in_state(state)));
+        app.add_systems(
+            FixedUpdate,
+            (move_racers, check_checkpoints)
+                .chain()
+                .run_if(in_state(state)),
+        )
+        .add_systems(Update, ai_steer.run_if(in_state(state)));
     }
 }
 

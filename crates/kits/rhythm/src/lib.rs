@@ -176,6 +176,11 @@ impl Plugin for RhythmKitPlugin {
         app.init_resource::<RhythmState>();
     }
 }
+impl scar_core::plugins::SharedKitPlugin for RhythmKitPlugin {
+    fn register_systems(&self, _app: &mut App) {
+        // Sus sistemas no dependen de una dimensión concreta: basta una vez.
+    }
+}
 
 #[cfg(test)]
 mod tests {

@@ -261,6 +261,12 @@ impl Plugin for PuzzleKitPlugin {
     }
 }
 
+impl scar_core::plugins::SharedKitPlugin for PuzzleKitPlugin {
+    fn register_systems(&self, _app: &mut App) {
+        // El kit de puzle no tiene sistemas de ECS: son datos puros.
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

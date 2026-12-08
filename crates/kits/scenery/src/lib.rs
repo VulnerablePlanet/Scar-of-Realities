@@ -204,6 +204,11 @@ impl Plugin for SceneryKitPlugin {
         app.init_resource::<SceneryMaterials>();
     }
 }
+impl scar_core::plugins::SharedKitPlugin for SceneryKitPlugin {
+    fn register_systems(&self, _app: &mut App) {
+        // Sus sistemas no dependen de una dimensión concreta: basta una vez.
+    }
+}
 
 /// Materiales compartidos por tipo de pieza.
 #[derive(Resource, Debug, Default)]

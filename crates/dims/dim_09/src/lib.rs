@@ -65,6 +65,7 @@ impl Dimension for Dim09Plugin {
                 (
                     dim09_move_ship,
                     dim09_spawn_targets,
+                    dim09_count_shots,
                     dim09_score_shots,
                     dim09_tick_flashes,
                     dim09_ship_hit,
@@ -205,7 +206,9 @@ fn spawn_dim09(
         FireCooldown(Timer::from_seconds(0.18, TimerMode::Repeating)),
         Mesh3d(ship_mesh),
         MeshMaterial3d(ship_material),
-        Transform::default(),
+        // El kit dispara en +Z local y los blancos están en -Z: la nave mira
+        // hacia ellos (sin esto disparaba de espaldas a la cámara).
+        Transform::from_rotation(Quat::from_rotation_y(std::f32::consts::PI)),
         DespawnOnExit(InGameState::Dimension),
     ));
 }
@@ -259,7 +262,15 @@ fn dim09_spawn_targets(
     ));
 }
 
-/// Cuenta disparos y aciertos: un disparo es una entidad `Bullet` nueva.
+/// Cuenta los disparos nuevos (una vez por bala, no por frame).
+fn dim09_count_shots(mut run: ResMut<Dim09Run>, new_bullets: Query<Entity, Added<Bullet>>) {
+    run.shots += new_bullets.iter().count() as u32;
+}
+
+/// Colisiones bala-blanco: la bala se destruye SOLO si impacta.
+///
+/// Antes se despawnaba toda bala en el frame en que nacía, así que nunca
+/// podía recorrer distancia ni acertar.
 #[expect(
     clippy::type_complexity,
     reason = "query de colisión con filtros With/Without; un alias con lifetimes no es SystemParam"
@@ -272,8 +283,6 @@ fn dim09_score_shots(
     mut targets: Query<(Entity, &Transform, &mut Health), (With<Meteor>, Without<Bullet>)>,
 ) {
     for (bullet_entity, bullet_transform) in &bullets {
-        commands.entity(bullet_entity).despawn();
-        run.shots += 1;
         for (target_entity, target_transform, mut health) in &mut targets {
             if bullet_transform
                 .translation
@@ -302,6 +311,8 @@ fn dim09_score_shots(
                     run.scored_hits += 1;
                 }
             }
+            // La bala muere con el impacto; las que fallan las limpia su Lifetime.
+            commands.entity(bullet_entity).despawn();
             break;
         }
     }

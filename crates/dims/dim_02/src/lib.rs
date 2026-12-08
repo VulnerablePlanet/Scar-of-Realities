@@ -11,6 +11,7 @@
 
 use bevy::prelude::*;
 use scar_core::dimension::{Dimension, DimensionLifecycle};
+use scar_core::input::{PlayerAction, PlayerActions};
 use scar_core::messages::DimensionCompleted;
 use scar_core::plugins::add_shared_plugin;
 use scar_core::states::{CurrentDimension, InGameState};
@@ -22,6 +23,25 @@ pub const CHANNELS: [(u32, usize); 2] = [(1, 2), (2, 1)];
 pub const SWITCH_RADIUS: f32 = 1.1;
 /// Distancia a la meta para completar.
 pub const GOAL_RADIUS: f32 = 1.2;
+/// Velocidad del jugador, en unidades por segundo.
+pub const PLAYER_SPEED: f32 = 8.0;
+
+/// Mueve al jugador con acciones (el kit de puzle no trae movimiento).
+fn dim02_move_player(
+    actions: Res<PlayerActions>,
+    time: Res<Time>,
+    mut players: Query<&mut Transform, With<Dim02Player>>,
+) {
+    let direction = Vec3::new(
+        actions.axis(PlayerAction::MoveRight, PlayerAction::MoveLeft),
+        0.0,
+        -actions.axis(PlayerAction::MoveForward, PlayerAction::MoveBack),
+    )
+    .clamp_length_max(1.0);
+    for mut transform in &mut players {
+        transform.translation += direction * PLAYER_SPEED * time.delta_secs();
+    }
+}
 /// PosiciÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n de inicio del jugador.
 pub const START: Vec3 = Vec3::new(0.0, 0.5, -6.0);
 
@@ -44,7 +64,12 @@ impl Dimension for Dim02Plugin {
             )
             .add_systems(
                 Update,
-                (dim02_switch_activation, dim02_doors, dim02_reach_goal)
+                (
+                    dim02_move_player,
+                    dim02_switch_activation,
+                    dim02_doors,
+                    dim02_reach_goal,
+                )
                     .chain()
                     .run_if(in_state(CurrentDimension::Dim02)),
             );
@@ -262,7 +287,7 @@ fn dim02_doors(
 fn dim02_reach_goal(
     player: Query<&Transform, With<Dim02Player>>,
     goal: Query<&Transform, With<Dim02Goal>>,
-    run: Res<Dim02Run>,
+    mut run: ResMut<Dim02Run>,
     mut writer: MessageWriter<DimensionCompleted>,
 ) {
     if run.completed || run.doors_opened < CHANNELS.len() as u32 {
@@ -274,6 +299,8 @@ fn dim02_reach_goal(
     if player.translation.distance(goal.translation) > GOAL_RADIUS {
         return;
     }
+    // Marcar ANTES de emitir: sin esto el mensaje salía cada frame en la meta.
+    run.completed = true;
     writer.write(DimensionCompleted {
         dimension: CurrentDimension::Dim02,
         success: true,
@@ -297,6 +324,7 @@ mod tests {
         app.add_plugins(MinimalPlugins)
             .add_plugins(StatesPlugin)
             .init_resource::<Time>()
+            .init_resource::<PlayerActions>()
             .add_message::<DimensionCompleted>()
             .add_plugins(AssetPlugin::default())
             .init_asset::<Mesh>()

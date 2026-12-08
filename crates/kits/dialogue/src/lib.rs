@@ -442,6 +442,11 @@ impl Plugin for DialogueKitPlugin {
             .add_systems(OnExit(InGameState::Dimension), cleanup_dialogue_state);
     }
 }
+impl scar_core::plugins::SharedKitPlugin for DialogueKitPlugin {
+    fn register_systems(&self, _app: &mut App) {
+        // Sus sistemas no dependen de una dimensión concreta: basta una vez.
+    }
+}
 
 fn advance_dialogue(
     time: Option<Res<Time<Virtual>>>,

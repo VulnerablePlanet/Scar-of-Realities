@@ -199,9 +199,14 @@ impl AnimationKitPlugin {
 
 impl Plugin for AnimationKitPlugin {
     fn build(&self, app: &mut App) {
+        app.add_message::<AnimationChanged>();
+    }
+}
+
+impl scar_core::plugins::SharedKitPlugin for AnimationKitPlugin {
+    fn register_systems(&self, app: &mut App) {
         let state = self.state;
-        app.add_message::<AnimationChanged>()
-            .add_systems(Update, update_animators.run_if(in_state(state)));
+        app.add_systems(Update, update_animators.run_if(in_state(state)));
     }
 }
 
