@@ -34,8 +34,21 @@ del proyecto en desarrollo).
 | Pausa | Esc / P | Start |
 | Siguiente nivel (dim 7) | E | Gatillo derecho |
 
-En móvil: mitad izquierda de la pantalla = joystick, mitad derecha = acción.
-Los controles se pueden reasignar en Ajustes.
+En móvil: mitad izquierda de la pantalla = joystick, mitad derecha = disparar,
+y botones táctiles de acción (Interactuar, Pausa, Impulso) en la esquina
+inferior derecha. Los controles se pueden reasignar en Ajustes.
+
+## Configuración (variables de entorno)
+
+| Variable | Efecto |
+|---|---|
+| `SCAR_LANG` | Fuerza el idioma de la UI (`es`/`en`); tiene prioridad sobre el locale del SO. |
+| `SCAR_DATA_DIR` | Directorio base de los datos de usuario (saves). En Android/iOS la app debe inyectarlo; sin él se usan las rutas de escritorio (`APPDATA`, `XDG_DATA_HOME`, `HOME`). |
+| `RUST_LOG` | Nivel de los registros (Bevy/`tracing`); por defecto el de Bevy. |
+
+El save es `slot_0.ron` (formato RON, esquema versionado con migraciones).
+"Jugar" con una partida guardada pide confirmación y conserva la anterior en
+`slot_0.ron.bak`; un save corrupto se cuarentena como `slot_0.ron.corrupt-*`.
 
 ## Comprobar
 

@@ -73,9 +73,12 @@ portable:
   restringen a `not(any(target_os = "android", target_os = "ios"))` en
   `crates/app/Cargo.toml` para no compilar vigilancia de disco ni servidores
   gráficos X11/Wayland en móvil; `touch` se declara explícitamente.
-- **`crate-type` de `scar_app`**: se mantiene en `lib` hasta incorporar el
-  empaquetado APK/IPA para no enlazar `.so`/`.dll`/`.dylib` redundantes en
-  `cargo test` ni duplicar el enlazado ThinLTO en `release.yml`.
+- **`crate-type` de `scar_app`**: `["lib", "cdylib"]`. El `cdylib` es necesario
+  para el empaquetado Android con `cargo apk` (`libmain.so`); el punto de
+  entrada `#[bevy_main]` vive en `src/lib.rs` y el binario de escritorio
+  (`src/main.rs`) delega en él. (Actualizado en la auditoría 2026-12-10: este
+  bullet afirmaba "se mantiene en lib"; el manifiesto ya cambió cuando se
+  incorporó `release.yml` con `package-android`.)
 
 ## Consecuencias
 

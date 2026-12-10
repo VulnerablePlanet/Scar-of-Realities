@@ -15,3 +15,4 @@
 | [0011](0011-matriz-de-plataformas.md) | Matriz de plataformas (escritorio y móvil) | aceptado | 2026-12-03 |
 | [0012](0012-remapeo-de-controles.md) | Remapeo de controles, conflictos y migración v2 | aceptado | 2026-12-04 |
 | [0013](0013-localizacion-es-en.md) | Localización es/en por claves estables y actualización en caliente | aceptado | 2026-12-04 |
+| [0014](0014-semantica-finalizacion-y-progreso.md) | Semántica de finalización de dimensión y progreso persistido | aceptado | 2026-12-10 |

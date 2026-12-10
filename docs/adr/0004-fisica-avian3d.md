@@ -2,6 +2,12 @@
 
 - Estado: aceptado (versión fijada; configuración fina pendiente en Fase 1)
 - Fecha: 2026-11-26
+- Nota (auditoría 2026-12-10, hallazgo #5): **diferido en la práctica** — ningún
+  crate del workspace consume `avian3d` todavía; la colisión de plataformas es
+  AABB propia en `scar_kit_platforming` y la carrera es kinematica en
+  `scar_kit_racing`. La decisión y las reglas de uso siguen vigentes para cuando
+  se incorpore la física real (riesgo R7 de `docs/riesgos.md` también se refiere
+  a una integración que aún no existe).
 
 ## Contexto
 

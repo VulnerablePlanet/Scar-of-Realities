@@ -102,9 +102,31 @@ jobs:
           name: scar-android-arm64
           path: target/release/apk/*.apk
 
+  package-macos-x86_64:
+    name: package macos (x86_64)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.98.0
+        with:
+          targets: x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - name: Build dist (x86_64)
+        run: cargo build -p scar_app --profile dist --target x86_64-apple-darwin
+      - name: Empaquetar
+        run: |
+          mkdir -p dist
+          cp target/x86_64-apple-darwin/dist/scar dist/
+          cp -r assets dist/assets
+          tar -czf scar-macos-x86_64.tar.gz -C dist .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scar-macos-x86_64
+          path: "*.tar.gz"
+
   draft-release:
     name: borrador de release
-    needs: [package, package-android]
+    needs: [package, package-android, package-macos-x86_64]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
