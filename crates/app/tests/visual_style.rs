@@ -15,7 +15,9 @@
 //! UPDATE_REFERENCE=1 cargo test -p scar_app --test visual_style -- --ignored
 //! ```
 //!
-//! En CI solo corre en runners con GPU (ver `.github/workflows/ci.yml`).
+//! Hoy NO corre en CI: `.github/workflows/ci.yml` no tiene runner con GPU y
+//! este test queda `#[ignore]`. Ejecutarlo localmente (o en un runner con
+//! llvmpipe) antes de cerrar una fase de arte.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

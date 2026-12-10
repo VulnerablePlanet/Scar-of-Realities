@@ -4,6 +4,7 @@ use bevy::app::PluginGroupBuilder;
 use bevy::prelude::*;
 use scar_core::CorePlugin;
 
+use crate::bridge::AudioBridgePlugin;
 use crate::dimensions::DimensionsPlugin;
 
 pub struct ScarPlugins;
@@ -26,6 +27,9 @@ impl PluginGroup for ScarPlugins {
             .add(scar_ui::UiPlugin)
             .add(scar_audio::AudioPlugin)
             .add(scar_save::SavePlugin)
+            // Puente save<->audio: la única capa que ve a scar_save, scar_audio
+            // y scar_ui a la vez (auditoría #3).
+            .add(AudioBridgePlugin)
             .add(scar_hub::HubPlugin)
             .add(DimensionsPlugin)
     }

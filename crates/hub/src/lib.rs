@@ -65,20 +65,37 @@ pub const PLANETS: [(CurrentDimension, EchoId, f32, u8); 10] = [
 /// Dimensiones completadas en esta sesión (se persiste vía save).
 ///
 /// Se siembra desde `CurrentSave` al entrar al Hub, así que reiniciar el juego
-/// conserva los anillos ya abiertos.
+/// conserva los anillos ya abiertos. Al cargar otra partida (`SaveLoaded::Ok`)
+/// el Hub la resincroniza con reset + restore (COR-05 de la auditoría).
 #[derive(Resource, Debug, Default)]
-pub struct CompletedDimensions(pub std::collections::BTreeSet<CurrentDimension>);
+pub struct CompletedDimensions {
+    pub completed: std::collections::BTreeSet<CurrentDimension>,
+    /// COR-04: `GameCompleted` sólo se emite en la transición de "no todo
+    /// completo" a "todo completo"; repetir una dimensión no re-emite el final.
+    ending_emitted: bool,
+}
 
 impl CompletedDimensions {
     pub fn mark(&mut self, dimension: CurrentDimension) {
-        self.0.insert(dimension);
+        self.completed.insert(dimension);
+    }
+
+    /// ¿El final del juego ya se emitió en esta partida?
+    pub fn ending_emitted(&self) -> bool {
+        self.ending_emitted
+    }
+
+    /// Latcha la emisión del final (COR-04).
+    pub fn mark_ending_emitted(&mut self) {
+        self.ending_emitted = true;
     }
 
     /// Reconstruye el progreso desde un save.
     ///
     /// **Une**, no borra: el save puede estar desactualizado en el mismo frame
     /// en que se completa una dimensión y `clear()` perdía ese progreso recién
-    /// ganado. Para empezar partida nueva se usa [`Self::reset`].
+    /// ganado. Para empezar partida nueva se usa [`Self::reset`]; para cargar
+    /// otra ranura, `reset` + `restore_from` (lo hace `resync_progress_on_save_loaded`).
     pub fn restore_from(&mut self, data: &scar_save::SaveData) {
         for progress in &data.dimensions {
             if !progress.completed {
@@ -89,21 +106,22 @@ impl CompletedDimensions {
                 .find(|(current, _, _, _)| current.id() == progress.dimension)
                 .map(|(current, _, _, _)| *current)
             {
-                self.0.insert(dimension);
+                self.completed.insert(dimension);
             }
         }
     }
 
     /// Vacía el progreso (partida nueva).
     pub fn reset(&mut self) {
-        self.0.clear();
+        self.completed.clear();
+        self.ending_emitted = false;
     }
 
     pub fn count_in_ring(&self, ring: u8) -> usize {
         PLANETS
             .iter()
             .filter(|(dimension, _, _, planet_ring)| {
-                *planet_ring == ring && self.0.contains(dimension)
+                *planet_ring == ring && self.completed.contains(dimension)
             })
             .count()
     }
@@ -123,7 +141,7 @@ impl CompletedDimensions {
     pub fn all_completed(&self) -> bool {
         PLANETS
             .iter()
-            .all(|(dimension, _, _, _)| self.0.contains(dimension))
+            .all(|(dimension, _, _, _)| self.completed.contains(dimension))
     }
 }
 
@@ -173,6 +191,10 @@ impl Plugin for HubPlugin {
             )
             // Sin filtro de estado: el mensaje llega desde el menú.
             .add_systems(Update, handle_new_game_progress)
+            // COR-05: al cargar otra partida, el progreso del Hub se
+            // resincroniza (reset + restore) en vez de arrastrar el de la
+            // sesión anterior.
+            .add_systems(Update, resync_progress_on_save_loaded)
             .add_systems(OnExit(InGameState::Hub), despawn_hub);
     }
 }
@@ -257,7 +279,7 @@ fn spawn_hub(
             angle.sin() * distance,
         );
         let locked = !progress.is_ring_unlocked(*ring);
-        let completed = progress.0.contains(dimension);
+        let completed = progress.completed.contains(dimension);
         let (color, emissive) = planet_appearance(index, locked, completed);
         commands.spawn((
             Name::new(format!("planet_{:?}", dimension)),
@@ -450,7 +472,10 @@ fn hub_on_dimension_completed(
         }
         // Con las 10 dimensiones rescatadas se cierra el bucle: la UI muestra
         // el final sobre el Hub y el jugador decide cuándo volver al menú.
-        if progress.all_completed() {
+        // COR-04: sólo en la transición a "todo completo"; repetir una
+        // dimensión ya completada no re-emite `GameCompleted`.
+        if progress.all_completed() && !progress.ending_emitted() {
+            progress.mark_ending_emitted();
             game_completed.write(scar_core::messages::GameCompleted);
         }
         next.set(InGameState::Hub);
@@ -464,6 +489,22 @@ fn handle_new_game_progress(
 ) {
     if requests.read().count() > 0 {
         progress.reset();
+    }
+}
+
+/// COR-05 de la auditoría: `SaveLoaded::Ok` (arranque con partida o cambio de
+/// ranura) re-siembra el progreso del Hub desde el save cargado. Sin esto, la
+/// sesión anterior conservaba anillos abiertos que no pertenecen a la partida
+/// recién cargada.
+fn resync_progress_on_save_loaded(
+    mut loaded: MessageReader<scar_save::SaveLoaded>,
+    mut progress: ResMut<CompletedDimensions>,
+) {
+    for message in loaded.read() {
+        if let scar_save::SaveLoaded::Ok(data) = message {
+            progress.reset();
+            progress.restore_from(data);
+        }
     }
 }
 
@@ -589,13 +630,73 @@ mod tests {
 
         let mut progress = CompletedDimensions::default();
         progress.restore_from(&save);
-        assert_eq!(progress.0.len(), 2);
+        assert_eq!(progress.completed.len(), 2);
         assert!(progress.is_ring_unlocked(1), "2 dimensiones del anillo 0");
         assert!(!progress.is_ring_unlocked(2));
         assert_eq!(
             progress_list.len(),
             3,
             "el save conserva también la no completada"
+        );
+    }
+
+    /// COR-04: el latch del final sólo se reinicia con partida nueva.
+    #[test]
+    fn ending_latch_survives_replays_and_resets_on_new_game() {
+        let mut progress = CompletedDimensions::default();
+        for dimension in CurrentDimension::ALL {
+            progress.mark(dimension);
+        }
+        assert!(progress.all_completed());
+        assert!(!progress.ending_emitted());
+        progress.mark_ending_emitted();
+        assert!(progress.ending_emitted());
+        // Repetir una dimensión no cambia el latch: el final no se re-emite.
+        progress.mark(CurrentDimension::Dim03);
+        assert!(progress.ending_emitted());
+        // Partida nueva: el latch se reinicia.
+        progress.reset();
+        assert!(!progress.ending_emitted());
+    }
+
+    /// COR-05: cargar otra partida resincroniza el progreso de la sesión.
+    #[test]
+    fn save_loaded_resyncs_session_progress() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .add_plugins(bevy::state::app::StatesPlugin)
+            .init_resource::<CompletedDimensions>()
+            .add_message::<scar_save::SaveLoaded>()
+            .add_systems(Update, resync_progress_on_save_loaded);
+
+        // Progreso de sesión del "slot A": dos dimensiones del anillo 0.
+        app.world_mut()
+            .resource_mut::<CompletedDimensions>()
+            .mark(CurrentDimension::Dim01);
+        app.world_mut()
+            .resource_mut::<CompletedDimensions>()
+            .mark(CurrentDimension::Dim02);
+        assert!(
+            app.world()
+                .resource::<CompletedDimensions>()
+                .is_ring_unlocked(1),
+            "el anillo 1 estaba abierto con el slot A"
+        );
+
+        // Se carga el "slot B" (sólo dim_05 completada).
+        let mut save_b = scar_save::SaveData::default();
+        save_b
+            .dimension_mut(scar_core::states::DimensionId::Dim05)
+            .completed = true;
+        app.world_mut()
+            .write_message(scar_save::SaveLoaded::Ok(save_b));
+        app.update();
+
+        let progress = app.world().resource::<CompletedDimensions>();
+        assert_eq!(progress.completed.len(), 1, "el progreso viejo se descartó");
+        assert!(
+            !progress.is_ring_unlocked(1),
+            "el anillo 1 se cierra de nuevo con la partida cargada"
         );
     }
 }

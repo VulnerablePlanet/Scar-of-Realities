@@ -35,6 +35,7 @@ fn headless_app() -> App {
         .add_message::<scar_core::messages::AudioSettingsChanged>()
         .add_message::<scar_core::messages::GraphicsQualityChanged>()
         .add_message::<scar_core::messages::GameCompleted>()
+        .add_message::<scar_core::messages::SaveFailed>()
         .init_state::<AppState>()
         .add_sub_state::<InGameState>()
         .add_sub_state::<CurrentDimension>()
@@ -418,6 +419,7 @@ fn headless_app_with_input() -> App {
         .init_resource::<Time>()
         .init_resource::<ButtonInput<KeyCode>>()
         .init_resource::<ButtonInput<GamepadButton>>()
+        .init_resource::<Language>()
         .add_plugins(KeyboardActionPlugin)
         .add_message::<DimensionCompleted>()
         .add_message::<scar_core::messages::NewGameRequested>()
@@ -427,6 +429,7 @@ fn headless_app_with_input() -> App {
         .add_message::<scar_core::messages::AudioSettingsChanged>()
         .add_message::<scar_core::messages::GraphicsQualityChanged>()
         .add_message::<scar_core::messages::GameCompleted>()
+        .add_message::<scar_core::messages::SaveFailed>()
         .init_state::<AppState>()
         .add_sub_state::<InGameState>()
         .add_sub_state::<CurrentDimension>()
@@ -639,6 +642,32 @@ fn all_texts(app: &mut App) -> Vec<String> {
         .iter(app.world())
         .map(|text| text.0.clone())
         .collect()
+}
+
+/// COR-02 de la auditoría: los botones táctiles de acción (Interact, Pause,
+/// Boost) sólo existen en dispositivos con pantalla táctil (recurso `Touches`).
+#[test]
+fn touch_action_buttons_spawn_only_on_touch_devices() {
+    // Escritorio (sin `Touches`): ningún botón táctil.
+    let mut app = headless_app();
+    goto(&mut app, AppState::InGame);
+    let buttons = app
+        .world_mut()
+        .query::<&scar_ui::touch::TouchActionButton>()
+        .iter(app.world())
+        .count();
+    assert_eq!(buttons, 0, "sin dispositivo táctil no hay botones");
+
+    // Móvil (con `Touches`): Interact, Pause y Boost.
+    let mut app = headless_app();
+    app.init_resource::<bevy::input::touch::Touches>();
+    goto(&mut app, AppState::InGame);
+    let buttons = app
+        .world_mut()
+        .query::<&scar_ui::touch::TouchActionButton>()
+        .iter(app.world())
+        .count();
+    assert_eq!(buttons, 3, "deben generarse los 3 botones de acción");
 }
 
 #[test]

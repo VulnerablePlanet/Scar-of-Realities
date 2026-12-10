@@ -602,6 +602,49 @@ mod tests {
         assert!(app.world().resource::<Dim09Run>().crashed);
     }
 
+    /// TST-02 de la auditoría: dim_09 comprueba la emisión única de
+    /// `DimensionCompleted`, simétrico al resto de dimensiones.
+    #[test]
+    fn reaching_target_hits_emits_completion_once() {
+        let mut app = headless_app();
+        enter_dim09(&mut app);
+        app.world_mut().resource_mut::<Dim09Run>().scored_hits = TARGET_HITS;
+        app.update();
+        let first: Vec<DimensionCompleted> = app
+            .world_mut()
+            .resource_mut::<Messages<DimensionCompleted>>()
+            .drain()
+            .collect();
+        assert_eq!(first.len(), 1, "emite una sola vez");
+        assert!(first[0].success, "los blancos necesarios son éxito");
+        // Frames posteriores no re-emiten.
+        for _ in 0..5 {
+            app.update();
+        }
+        let again: Vec<DimensionCompleted> = app
+            .world_mut()
+            .resource_mut::<Messages<DimensionCompleted>>()
+            .drain()
+            .collect();
+        assert!(again.is_empty(), "no se re-emite tras terminar");
+    }
+
+    /// TST-02: el choque contra un blanco emite fracaso una sola vez.
+    #[test]
+    fn crash_emits_failure_completion() {
+        let mut app = headless_app();
+        enter_dim09(&mut app);
+        app.world_mut().resource_mut::<Dim09Run>().crashed = true;
+        app.update();
+        let messages: Vec<DimensionCompleted> = app
+            .world_mut()
+            .resource_mut::<Messages<DimensionCompleted>>()
+            .drain()
+            .collect();
+        assert_eq!(messages.len(), 1, "emite una sola vez");
+        assert!(!messages[0].success, "chocar es fracaso");
+    }
+
     #[test]
     fn leaving_releases_assets() {
         let mut app = headless_app();

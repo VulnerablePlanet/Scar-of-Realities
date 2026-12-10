@@ -35,6 +35,8 @@ fn headless_app() -> App {
         .add_message::<scar_audio::SfxRequest>()
         .add_message::<scar_core::messages::DockPrompt>()
         .add_message::<EchoUnlocked>()
+        // El Hub resincroniza el progreso al cargar partidas (COR-05).
+        .add_message::<scar_save::SaveLoaded>()
         .init_state::<AppState>()
         .add_sub_state::<InGameState>()
         .add_sub_state::<CurrentDimension>()

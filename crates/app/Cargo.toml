@@ -49,7 +49,6 @@ scar_ui = { workspace = true }
 scar_audio = { workspace = true }
 scar_save = { workspace = true }
 scar_dim_01 = { workspace = true }
-scar_kit_combat = { workspace = true }
 scar_dim_02 = { workspace = true }
 scar_dim_03 = { workspace = true }
 scar_dim_04 = { workspace = true }
@@ -80,3 +79,6 @@ tracy = ["bevy/trace_tracy"]
 
 [dev-dependencies]
 image = { version = "0.25.10", default-features = false, features = ["png"] }
+# Sólo lo usan las pruebas de integración (hub_cycle, soak_50_cycles): los
+# marcadores Meteor/Bullet/Player viven en el kit de combate (auditoría #11).
+scar_kit_combat = { workspace = true }

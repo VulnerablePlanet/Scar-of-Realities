@@ -30,7 +30,9 @@ pub const INTRO_DIALOGUE_FILE: &str = "dim01_intro.ron";
 pub const TARGET_KILLS: u32 = 10;
 /// Tiempo entre spawns de meteoros.
 pub const SPAWN_INTERVAL: f32 = 0.9;
-/// Tiempo máximo de la dimensión (si expira, se completa igual en el prototipo).
+/// Tiempo máximo de la dimensión (si expira, la dimensión falla: ADR 0014.
+/// El prototipo anterior la completaba igualmente al expirar; COR-01 de la
+/// auditoría exigió alinear la regla con dim_10).
 pub const TIME_LIMIT: f32 = 120.0;
 
 pub struct Dim01Plugin;
@@ -309,12 +311,20 @@ fn dim01_check_completion(
     if run.finished {
         return;
     }
-    if score.meteors_destroyed >= TARGET_KILLS || run.elapsed >= TIME_LIMIT {
+    if score.meteors_destroyed >= TARGET_KILLS {
         // Sin esto se emitiría un mensaje por frame hasta salir de la dimensión.
         run.into_inner().finished = true;
         writer.write(DimensionCompleted {
             dimension: CurrentDimension::Dim01,
             success: true,
+        });
+    } else if run.elapsed >= TIME_LIMIT {
+        // COR-01/ADR 0014: el tiempo agotado es fracaso (`success: false`),
+        // igual que en dim_10; no otorga Eco ni progreso.
+        run.into_inner().finished = true;
+        writer.write(DimensionCompleted {
+            dimension: CurrentDimension::Dim01,
+            success: false,
         });
     }
 }
@@ -407,6 +417,24 @@ mod tests {
         app.update();
     }
 
+    /// COR-01/ADR 0014: el tiempo agotado en dim_01 es fracaso, no éxito.
+    #[test]
+    fn timeout_emits_failure_not_success() {
+        let mut app = headless_app();
+        enter_dim01(&mut app);
+        // Sin destruir meteoros: se fija el tiempo más allá del límite.
+        app.world_mut().resource_mut::<Dim01Run>().elapsed = TIME_LIMIT + 1.0;
+        app.update();
+        let messages: Vec<DimensionCompleted> = app
+            .world_mut()
+            .resource_mut::<Messages<DimensionCompleted>>()
+            .drain()
+            .collect();
+        assert_eq!(messages.len(), 1, "la dimensión termina una sola vez");
+        assert!(!messages[0].success, "el tiempo agotado es fracaso");
+        assert!(app.world().resource::<Dim01Run>().finished);
+    }
+
     #[test]
     fn entering_and_leaving_dimension_cleans_up() {
         let mut app = headless_app();
@@ -423,10 +451,7 @@ mod tests {
             .query_filtered::<Entity, With<DespawnOnExit<InGameState>>>()
             .iter(app.world())
             .count();
-        assert_eq!(
-            roots, 0,
-            "la raíz de la dimensión debe despawnearse"
-        );
+        assert_eq!(roots, 0, "la raíz de la dimensión debe despawnearse");
     }
 
     #[test]
@@ -448,7 +473,7 @@ mod tests {
         app.update();
         let score = app.world().resource::<CombatScore>();
         assert_eq!(score.meteors_destroyed, 1);
-        // La dimensión genera meteoros nuevos, asàque se comprueba la entidad concreta.
+        // La dimensión genera meteoros nuevos, así que se comprueba la entidad concreta.
         assert!(
             app.world().get_entity(meteor).is_err(),
             "el meteoro golpeado debe despawnearse"

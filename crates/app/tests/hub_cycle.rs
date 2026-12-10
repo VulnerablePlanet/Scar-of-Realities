@@ -28,6 +28,8 @@ fn headless_app() -> App {
         .add_message::<scar_audio::SfxRequest>()
         .add_message::<scar_core::messages::DockPrompt>()
         .add_message::<EchoUnlocked>()
+        // El Hub resincroniza el progreso al cargar partidas (COR-05).
+        .add_message::<scar_save::SaveLoaded>()
         .init_state::<AppState>()
         .add_sub_state::<InGameState>()
         .add_sub_state::<CurrentDimension>()
@@ -196,9 +198,17 @@ fn vertical_slice_dim04_completes_unlocks_echo_and_persists_save() {
         .add_message::<DimensionCompleted>()
         .add_message::<scar_core::messages::NewGameRequested>()
         .add_message::<scar_core::messages::GameCompleted>()
+        .add_message::<scar_core::messages::DimensionFailed>()
         .add_message::<scar_audio::SfxRequest>()
         .add_message::<scar_core::messages::DockPrompt>()
         .add_message::<EchoUnlocked>()
+        // handle_save_requests informa los fallos de escritura (RES-01).
+        .add_message::<scar_core::messages::SaveFailed>()
+        // track_game_events_for_save persiste también los ajustes de audio.
+        .add_message::<scar_core::messages::AudioSettingsChanged>()
+        // publish_save_available_on_change lo escribe cada frame (CorePlugin es
+        // el dueño único en la app real; este test compone SavePlugin aislado).
+        .add_message::<scar_core::messages::SaveAvailable>()
         .init_state::<AppState>()
         .add_sub_state::<InGameState>()
         .add_sub_state::<CurrentDimension>()

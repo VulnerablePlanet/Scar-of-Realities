@@ -4,6 +4,7 @@
 use bevy::prelude::*;
 
 pub mod boot;
+pub mod bridge;
 pub mod dimensions;
 pub mod plugins;
 

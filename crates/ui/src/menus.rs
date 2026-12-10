@@ -13,7 +13,7 @@ use bevy::app::AppExit;
 use bevy::prelude::*;
 use bevy::state::state_scoped::DespawnOnExit;
 use scar_core::input::{PlayerAction, PlayerActions};
-use scar_core::localization::{Language, StringId, detect_system_language, tr};
+use scar_core::localization::{Language, StringId, tr};
 use scar_core::messages::SaveAvailable;
 use scar_core::states::{AppState, InGameState};
 
@@ -128,6 +128,11 @@ pub struct PauseMenuSelection {
 struct MenuSaveStatus {
     available: bool,
 }
+
+/// DAT-01 de la auditoría: con partida guardada, "Jugar" exige confirmación
+/// antes de sobrescribir el slot (el save, además, crea un `.bak` al escribir).
+#[derive(Resource, Debug, Default)]
+pub struct NewGameConfirmPending(pub bool);
 
 #[derive(Resource, Debug, Default)]
 struct MainMenuLatch(InputLatch);
@@ -265,11 +270,9 @@ pub struct MenusPlugin;
 
 impl Plugin for MenusPlugin {
     fn build(&self, app: &mut App) {
-        if !app.world().contains_resource::<Language>() {
-            app.insert_resource(detect_system_language());
-        }
-        app.add_message::<SaveAvailable>()
-            .init_state::<PauseState>()
+        // `Language` y los mensajes de dominio (`SaveAvailable`,
+        // `AudioSettingsChanged`) los registra `CorePlugin` como dueño único.
+        app.init_state::<PauseState>()
             .init_state::<SettingsScreen>()
             .init_resource::<SettingsSelection>()
             .init_resource::<MenuAudioSettings>()
@@ -277,10 +280,10 @@ impl Plugin for MenusPlugin {
             .init_resource::<scar_core::input::KeyBindings>()
             .init_resource::<crate::settings::RebindCaptureState>()
             .init_resource::<crate::settings::PendingSettingsClick>()
-            .add_message::<scar_core::messages::AudioSettingsChanged>()
             .init_resource::<MainMenuSelection>()
             .init_resource::<PauseMenuSelection>()
             .init_resource::<MenuSaveStatus>()
+            .init_resource::<NewGameConfirmPending>()
             .init_resource::<MainMenuLatch>()
             .init_resource::<PauseMenuLatch>()
             .init_resource::<PendingMainClick>()
@@ -350,29 +353,39 @@ fn receive_save_available(
     }
 }
 
-fn spawn_main_menu(
-    mut commands: Commands,
-    save_status: Res<MenuSaveStatus>,
-    actions: Res<PlayerActions>,
-    language: Res<Language>,
-    mut selection: ResMut<MainMenuSelection>,
-    mut latch: ResMut<MainMenuLatch>,
-    mut pending_click: ResMut<PendingMainClick>,
-) {
-    selection.index = 0;
-    latch.0 = InputLatch::from_actions(&actions);
-    pending_click.0 = None;
+/// Parámetros agrupados en un `SystemParam` para no superar el límite de
+/// argumentos de clippy (mismo patrón que `settings.rs`).
+#[derive(bevy::ecs::system::SystemParam)]
+struct SpawnMainMenuParams<'w, 's> {
+    commands: Commands<'w, 's>,
+    save_status: Res<'w, MenuSaveStatus>,
+    actions: Res<'w, PlayerActions>,
+    language: Res<'w, Language>,
+    selection: ResMut<'w, MainMenuSelection>,
+    latch: ResMut<'w, MainMenuLatch>,
+    pending_click: ResMut<'w, PendingMainClick>,
+    confirm_pending: ResMut<'w, NewGameConfirmPending>,
+}
 
-    commands.spawn((
+fn spawn_main_menu(mut params: SpawnMainMenuParams) {
+    params.selection.index = 0;
+    params.latch.0 = InputLatch::from_actions(&params.actions);
+    params.pending_click.0 = None;
+    params.confirm_pending.0 = false;
+
+    params.commands.spawn((
         Name::new("main_menu_camera"),
         Camera2d,
         DespawnOnExit(AppState::Menu),
     ));
 
-    let has_save = save_status.available;
+    let has_save = params.save_status.available;
     let options = MainMenuOption::visible_options(has_save);
+    let language = *params.language;
+    let selected_index = params.selection.index;
 
-    commands
+    params
+        .commands
         .spawn((
             Name::new("main_menu"),
             Node {
@@ -391,7 +404,7 @@ fn spawn_main_menu(
             parent.spawn((
                 Name::new("main_menu_title"),
                 LocalizedText(StringId::MainMenuTitle),
-                Text::new(tr(*language, StringId::MainMenuTitle)),
+                Text::new(tr(language, StringId::MainMenuTitle)),
                 TextFont {
                     font_size: 52.0.into(),
                     ..default()
@@ -415,7 +428,7 @@ fn spawn_main_menu(
                 ))
                 .with_children(|list| {
                     for (idx, option) in options.iter().copied().enumerate() {
-                        spawn_main_option_row(list, option, idx == selection.index, *language);
+                        spawn_main_option_row(list, option, idx == selected_index, language);
                     }
                 });
 
@@ -552,6 +565,7 @@ struct MainMenuInputParams<'w, 's> {
     latch: ResMut<'w, MainMenuLatch>,
     selection: ResMut<'w, MainMenuSelection>,
     pending_click: ResMut<'w, PendingMainClick>,
+    confirm_pending: ResMut<'w, NewGameConfirmPending>,
     next_app: ResMut<'w, NextState<AppState>>,
     next_ingame: ResMut<'w, NextState<InGameState>>,
     next_settings: ResMut<'w, NextState<SettingsScreen>>,
@@ -588,9 +602,25 @@ fn handle_main_menu_input(mut params: MainMenuInputParams) {
         return;
     };
 
+    // DAT-01: el primer "Jugar" con partida guardada sólo arma la confirmación.
+    if option == MainMenuOption::Play && params.save_status.available && !params.confirm_pending.0 {
+        params.confirm_pending.0 = true;
+        return;
+    }
+    // Confirmar con cualquier opción distinta de "Jugar" descarta el aviso.
+    if option != MainMenuOption::Play {
+        params.confirm_pending.0 = false;
+    }
+    // Esc/Pausa cancela la confirmación pendiente.
+    if params.confirm_pending.0 && params.actions.just_pressed(PlayerAction::Pause) {
+        params.confirm_pending.0 = false;
+        return;
+    }
+
     match option {
         MainMenuOption::Play => {
             // Jugar empieza de cero; Continuar mantiene la partida.
+            params.confirm_pending.0 = false;
             params.new_game.write(scar_core::messages::NewGameRequested);
             params.next_app.set(AppState::InGame);
             params.next_ingame.set(InGameState::Hub);
@@ -612,8 +642,15 @@ fn render_main_menu_selection(
     save_status: Res<MenuSaveStatus>,
     selection: Res<MainMenuSelection>,
     language: Res<Language>,
+    confirm: Res<NewGameConfirmPending>,
     mut rows: Query<(&MainMenuOption, &mut BackgroundColor)>,
-    mut labels: Query<(&MainMenuOptionText, &mut Text, &mut TextColor)>,
+    // `Without<MainMenuNoticeText>` hace disjoint el access a `Text` frente al
+    // query de avisos (B0001 de Bevy si dos parámetros mutan el mismo tipo).
+    mut labels: Query<
+        (&MainMenuOptionText, &mut Text, &mut TextColor),
+        Without<MainMenuNoticeText>,
+    >,
+    mut notices: Query<&mut Text, With<MainMenuNoticeText>>,
 ) {
     let options = MainMenuOption::visible_options(save_status.available);
     let selected_option = options.get(selection.index).copied();
@@ -635,6 +672,19 @@ fn render_main_menu_selection(
             **text = expected;
         }
         color.0 = text_color;
+    }
+
+    // DAT-01: el aviso de sobrescritura se muestra bajo las opciones y se
+    // re-traduce en caliente (PER-02: sólo escribe si cambia).
+    if let Ok(mut notice) = notices.single_mut() {
+        let text = if confirm.0 {
+            tr(*language, StringId::ConfirmNewGame).to_string()
+        } else {
+            String::new()
+        };
+        if **notice != text {
+            **notice = text;
+        }
     }
 }
 

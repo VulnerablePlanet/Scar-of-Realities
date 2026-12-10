@@ -9,11 +9,12 @@
 
 pub mod menus;
 pub mod settings;
+pub mod touch;
 
 use bevy::prelude::*;
 use bevy::state::state_scoped::DespawnOnExit;
 use scar_core::input::{PlayerAction, PlayerActions};
-use scar_core::localization::{Language, StringId, detect_system_language, tr, tr_args};
+use scar_core::localization::{Language, StringId, tr, tr_args};
 use scar_core::messages::{DimensionCompleted, DockPrompt, EchoId, EchoUnlocked};
 use scar_core::states::{AppState, CurrentDimension, InGameState};
 
@@ -21,15 +22,15 @@ pub struct UiPlugin;
 
 impl Plugin for UiPlugin {
     fn build(&self, app: &mut App) {
-        if !app.world().contains_resource::<Language>() {
-            app.insert_resource(detect_system_language());
-        }
+        // `Language` lo registra `CorePlugin` como dueño único (auditoría #15).
         app.init_resource::<EndingState>()
             .init_resource::<ActiveDockPrompt>()
+            .init_resource::<scar_core::input::TouchButtons>()
             .add_systems(OnEnter(AppState::InGame), spawn_hud)
             .add_systems(OnExit(AppState::InGame), reset_ending_on_exit)
             .add_systems(OnEnter(InGameState::Hub), spawn_hub_prompt)
             .add_plugins(menus::MenusPlugin)
+            .add_plugins(touch::TouchHudPlugin)
             .add_systems(Update, sync_localized_texts)
             .add_systems(
                 Update,
@@ -143,11 +144,13 @@ fn reset_ending_on_exit(mut ending: ResMut<EndingState>) {
 #[derive(Component)]
 struct HudText;
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 enum ToastKind {
     Completed(CurrentDimension),
     Abandoned(CurrentDimension),
     Echo(EchoId),
+    /// RES-01: el guardado en disco falló; el aviso debe ser visible.
+    SaveFailed(String),
 }
 
 impl ToastKind {
@@ -176,6 +179,9 @@ impl ToastKind {
                     StringId::ToastEchoUnlocked,
                     &[("echo", &echo_name)],
                 )
+            }
+            ToastKind::SaveFailed(reason) => {
+                tr_args(language, StringId::ToastSaveFailed, &[("reason", &reason)])
             }
         }
     }
@@ -281,7 +287,8 @@ fn update_dock_prompt(
     let Ok(mut text) = text.single_mut() else {
         return;
     };
-    **text = match (prompt.dimension, prompt.locked) {
+    // PER-02: escritura sólo si el texto cambia.
+    let next = match (prompt.dimension, prompt.locked) {
         (Some(dimension), true) => {
             let dim = format!("{dimension:?}");
             tr_args(*language, StringId::DockPromptLocked, &[("dim", &dim)])
@@ -292,6 +299,9 @@ fn update_dock_prompt(
         }
         (None, _) => String::new(),
     };
+    if **text != next {
+        **text = next;
+    }
 }
 
 fn update_hud(
@@ -319,13 +329,19 @@ fn update_hud(
     } else {
         ""
     };
-    **text = format!("{location}{hint}");
+    // PER-02: sólo se reescribe el `Text` cuando cambia (Bevy re-layouta en
+    // cada escritura; el HUD corría todos los frames en InGame).
+    let next = format!("{location}{hint}");
+    if **text != next {
+        **text = next;
+    }
 }
 
 fn show_toast(
     mut commands: Commands,
     mut completed: MessageReader<DimensionCompleted>,
     mut unlocked: MessageReader<EchoUnlocked>,
+    mut save_failed: MessageReader<scar_core::messages::SaveFailed>,
     mut toasts: Query<(Entity, &mut Toast, &mut Text)>,
     language: Res<Language>,
     time: Res<Time>,
@@ -340,6 +356,10 @@ fn show_toast(
     }
     for echo in unlocked.read() {
         kind = Some(ToastKind::Echo(echo.echo));
+    }
+    // El fallo de guardado es lo más urgente: se muestra por encima.
+    for failed in save_failed.read() {
+        kind = Some(ToastKind::SaveFailed(failed.reason.clone()));
     }
 
     if let Some(kind) = kind {
@@ -357,7 +377,7 @@ fn show_toast(
                 justify_content: JustifyContent::Center,
                 ..default()
             },
-            Text::new(kind.render(*language)),
+            Text::new(kind.clone().render(*language)),
             font,
             TextColor(Color::srgb(1.0, 0.9, 0.4)),
             Toast {
@@ -371,7 +391,7 @@ fn show_toast(
 
     for (entity, mut toast, mut text) in &mut toasts {
         if language.is_changed() {
-            **text = toast.kind.render(*language);
+            **text = toast.kind.clone().render(*language);
         }
         toast.timer.tick(time.delta());
         if toast.timer.is_finished() {
