@@ -2,15 +2,17 @@
 
 use bevy::prelude::*;
 use bevy::state::app::StatesPlugin;
-use scar_core::input::{KeyBindings, KeyboardActionPlugin, PlayerAction, PlayerActions};
+use scar_core::CorePlugin;
+use scar_core::input::{KeyBindings, PlayerAction, PlayerActions};
 use scar_core::localization::Language;
 use scar_core::messages::{DimensionCompleted, EchoId, EchoUnlocked, PlayerModifiers};
 use scar_core::states::{AppState, CurrentDimension, DimensionId};
 use scar_save::data::{CURRENT_SCHEMA, DimensionProgress, EchoKey, SaveData};
 use scar_save::{
-    CurrentSave, SaveError, SaveLoaded, SavePlugin, SaveSettings, migrate_and_parse,
-    migrate_and_parse_with, read_save_from, to_ron, write_save,
+    AudioSave, CurrentSave, SaveError, SaveLoaded, SavePlugin, SaveSettings, migrate_and_parse,
+    migrate_and_parse_with, read_save_from, read_save_from_with_limit, to_ron, write_save,
 };
+use std::time::Duration;
 
 fn sample_save() -> SaveData {
     let mut save = SaveData {
@@ -166,12 +168,13 @@ fn ecs_autosave_and_reload_restores_progress_and_echoes() {
         let mut app = App::new();
         app.add_plugins(MinimalPlugins)
             .add_plugins(StatesPlugin)
-            .init_state::<AppState>()
             .init_resource::<PlayerModifiers>()
             .insert_resource(SaveSettings {
                 directory,
                 ..Default::default()
             })
+            // CorePlugin es el dueño único de los mensajes de dominio.
+            .add_plugins(CorePlugin)
             .add_plugins(SavePlugin);
         app
     };
@@ -219,12 +222,12 @@ fn empty_save_dir_leaves_current_save_none_until_saved() {
     let mut app = App::new();
     app.add_plugins(MinimalPlugins)
         .add_plugins(StatesPlugin)
-        .init_state::<AppState>()
         .init_resource::<PlayerModifiers>()
         .insert_resource(SaveSettings {
             directory: dir.clone(),
             ..Default::default()
         })
+        .add_plugins(CorePlugin)
         .add_plugins(SavePlugin);
 
     app.update();
@@ -363,12 +366,12 @@ fn v1_save_migrates_to_v2_without_losing_data() {
     let mut app = App::new();
     app.add_plugins(MinimalPlugins)
         .add_plugins(StatesPlugin)
-        .init_state::<AppState>()
         .init_resource::<PlayerModifiers>()
         .insert_resource(SaveSettings {
             directory: dir.clone(),
             ..Default::default()
         })
+        .add_plugins(CorePlugin)
         .add_plugins(SavePlugin);
     app.update();
 
@@ -390,7 +393,6 @@ fn rebind_persists_in_save_and_restores_on_reload() {
         let mut app = App::new();
         app.add_plugins(MinimalPlugins)
             .add_plugins(StatesPlugin)
-            .init_state::<AppState>()
             .init_resource::<ButtonInput<KeyCode>>()
             .init_resource::<ButtonInput<GamepadButton>>()
             .init_resource::<PlayerModifiers>()
@@ -398,7 +400,7 @@ fn rebind_persists_in_save_and_restores_on_reload() {
                 directory,
                 ..Default::default()
             })
-            .add_plugins(KeyboardActionPlugin)
+            .add_plugins(CorePlugin)
             .add_plugins(SavePlugin);
         app
     };
@@ -488,13 +490,15 @@ fn language_persists_in_save_and_restores_on_reload() {
         let mut app = App::new();
         app.add_plugins(MinimalPlugins)
             .add_plugins(StatesPlugin)
-            .init_state::<AppState>()
             .init_resource::<PlayerModifiers>()
+            // Language debe insertarse antes de CorePlugin: su inicialización
+            // está guardada por `contains_resource`.
             .insert_resource(Language::Es)
             .insert_resource(SaveSettings {
                 directory,
                 ..Default::default()
             })
+            .add_plugins(CorePlugin)
             .add_plugins(SavePlugin);
         app
     };
@@ -519,6 +523,287 @@ fn language_persists_in_save_and_restores_on_reload() {
         let current = app.world().resource::<CurrentSave>().data.as_ref().unwrap();
         assert_eq!(current.language, Language::En);
     }
+
+    std::fs::remove_dir_all(dir).ok();
+}
+
+/// DAT-02 de la auditoría: guardar una migration exige registrarla; este test
+/// falla en compilación lógica si `CURRENT_SCHEMA` sube sin su migración.
+#[test]
+fn migrations_cover_every_version_step() {
+    assert_eq!(
+        scar_save::MIGRATIONS.len() as u32,
+        CURRENT_SCHEMA - 1,
+        "el esquema {CURRENT_SCHEMA} necesita una migración registrada en MIGRATIONS"
+    );
+}
+
+#[test]
+fn v3_save_migrates_to_v4_adding_default_audio() {
+    let v3 = r#"(
+        schema_version: 3,
+        player: (position: (0.0, 0.0, 0.0), last_dimension: None),
+        echoes: (unlocked: []),
+        dimensions: [],
+        playtime_seconds: 5.0,
+        language: Es,
+    )"#;
+    let migrated = migrate_and_parse(v3).unwrap();
+    assert_eq!(migrated.schema_version, 4);
+    assert_eq!(migrated.language, Language::Es);
+    assert_eq!(migrated.audio, AudioSave::default());
+    assert!((migrated.audio.music_volume - 0.6).abs() < f32::EPSILON);
+    assert!((migrated.audio.sfx_volume - 0.8).abs() < f32::EPSILON);
+    assert!(!migrated.audio.muted);
+}
+
+/// Auditoría #3: los ajustes de audio ahora sí se persisten (schema 4).
+#[test]
+fn audio_settings_persist_in_save_and_restore() {
+    let dir = temp_save_dir("audio_persist");
+    let build_app = |directory: std::path::PathBuf| {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .add_plugins(StatesPlugin)
+            .init_resource::<PlayerModifiers>()
+            .insert_resource(SaveSettings {
+                directory,
+                ..Default::default()
+            })
+            .add_plugins(CorePlugin)
+            .add_plugins(SavePlugin);
+        app
+    };
+
+    {
+        let mut app = build_app(dir.clone());
+        app.update();
+        app.world_mut()
+            .write_message(scar_core::messages::AudioSettingsChanged {
+                music_volume: 0.25,
+                sfx_volume: 0.75,
+                muted: true,
+            });
+        app.update();
+        app.update();
+        let current = app.world().resource::<CurrentSave>().data.as_ref().unwrap();
+        assert_eq!(current.audio.music_volume, 0.25);
+        assert_eq!(current.audio.sfx_volume, 0.75);
+        assert!(current.audio.muted);
+    }
+
+    {
+        let mut app = build_app(dir.clone());
+        app.update();
+        let current = app.world().resource::<CurrentSave>().data.as_ref().unwrap();
+        assert_eq!(
+            current.audio,
+            AudioSave {
+                music_volume: 0.25,
+                sfx_volume: 0.75,
+                muted: true,
+            }
+        );
+    }
+
+    std::fs::remove_dir_all(dir).ok();
+}
+
+/// SEC-02: un archivo anormalmente grande se rechaza sin leerse en memoria.
+#[test]
+fn oversized_save_is_rejected_without_reading() {
+    let dir = temp_save_dir("too_large");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("slot_0.ron");
+    std::fs::write(&path, "x".repeat(200)).unwrap();
+    let err = read_save_from_with_limit(&path, 64).unwrap_err();
+    assert!(matches!(
+        err,
+        SaveError::TooLarge {
+            bytes: 200,
+            max: 64
+        }
+    ));
+    std::fs::remove_dir_all(dir).ok();
+}
+
+/// SEC-03: un save corrupto se conserva como `.corrupt-*` en vez de perderse.
+#[test]
+fn corrupt_save_is_quarantined_on_load() {
+    let dir = temp_save_dir("quarantine");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("slot_0.ron");
+    std::fs::write(&path, "esto no es ron {{{").unwrap();
+
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins)
+        .add_plugins(StatesPlugin)
+        .init_resource::<PlayerModifiers>()
+        .insert_resource(SaveSettings {
+            directory: dir.clone(),
+            ..Default::default()
+        })
+        .add_plugins(CorePlugin)
+        .add_plugins(SavePlugin);
+    app.update();
+
+    assert!(
+        !path.exists(),
+        "el archivo corrupto se renombró (ya no ocupa slot_0.ron)"
+    );
+    let kept_corrupt = std::fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(|entry| entry.ok())
+        .any(|entry| entry.file_name().to_string_lossy().contains("corrupt"));
+    assert!(
+        kept_corrupt,
+        "debe existir una copia .corrupt-* recuperable"
+    );
+    std::fs::remove_dir_all(dir).ok();
+}
+
+/// DAT-01: "Jugar" (partida nueva) respalda la partida anterior en `.bak`.
+#[test]
+fn new_game_backs_up_previous_save() {
+    let dir = temp_save_dir("new_game_backup");
+    std::fs::create_dir_all(&dir).unwrap();
+    let settings = SaveSettings {
+        directory: dir.clone(),
+        ..Default::default()
+    };
+    let mut save = SaveData::default();
+    save.dimension_mut(DimensionId::Dim01).completed = true;
+    write_save(&settings, &save).unwrap();
+
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins)
+        .add_plugins(StatesPlugin)
+        .init_resource::<PlayerModifiers>()
+        .insert_resource(SaveSettings {
+            directory: dir.clone(),
+            ..Default::default()
+        })
+        .add_plugins(CorePlugin)
+        .add_plugins(SavePlugin);
+    app.update();
+    assert!(
+        app.world().resource::<CurrentSave>().data.is_some(),
+        "el save previo se cargó en memoria"
+    );
+
+    app.world_mut()
+        .write_message(scar_core::messages::NewGameRequested);
+    app.update();
+    app.update();
+
+    let bak_path = dir.join("slot_0.ron.bak");
+    assert!(bak_path.exists(), "la partida anterior debe quedar en .bak");
+    let backup = read_save_from(&bak_path).unwrap().unwrap();
+    assert!(
+        backup.dimension(DimensionId::Dim01).unwrap().completed,
+        "el backup conserva el progreso viejo"
+    );
+    let current = app.world().resource::<CurrentSave>().data.as_ref().unwrap();
+    assert!(
+        !current
+            .dimension(DimensionId::Dim01)
+            .is_some_and(|p| p.completed),
+        "la partida activa arranca vacía"
+    );
+
+    std::fs::remove_dir_all(dir).ok();
+}
+
+/// DAT-03: el autoguardado periódico reescribe el save en InGame sin eventos.
+#[test]
+fn autosave_rewrites_the_save_periodically_in_game() {
+    let dir = temp_save_dir("autosave");
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins)
+        .add_plugins(StatesPlugin)
+        .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+            Duration::from_millis(100),
+        ))
+        .init_resource::<PlayerModifiers>()
+        .insert_resource(SaveSettings {
+            directory: dir.clone(),
+            autosave_seconds: 0.3,
+            ..Default::default()
+        })
+        .add_plugins(CorePlugin)
+        .add_plugins(SavePlugin);
+    app.update();
+
+    // Un evento de dominio crea el save en memoria y en disco.
+    app.world_mut()
+        .resource_mut::<NextState<AppState>>()
+        .set(AppState::InGame);
+    app.world_mut().write_message(DimensionCompleted {
+        dimension: CurrentDimension::Dim01,
+        success: true,
+    });
+    app.update();
+    app.update();
+    let slot = dir.join("slot_0.ron");
+    assert!(slot.exists(), "el evento de dominio guardó el save");
+
+    // Borramos el archivo: sólo el autoguardado periódico puede recrearlo.
+    std::fs::remove_file(&slot).unwrap();
+    for _ in 0..8 {
+        app.update();
+    }
+    assert!(
+        slot.exists(),
+        "el autoguardado periódico debe reescribir el save en InGame"
+    );
+
+    std::fs::remove_dir_all(dir).ok();
+}
+
+/// RES-02: al salir del proceso se vuelca a disco lo que haya en memoria.
+#[test]
+fn app_exit_flushes_save_to_disk() {
+    let dir = temp_save_dir("exit_flush");
+    std::fs::create_dir_all(&dir).unwrap();
+    let settings = SaveSettings {
+        directory: dir.clone(),
+        ..Default::default()
+    };
+    let save = SaveData {
+        playtime_seconds: 5.0,
+        ..Default::default()
+    };
+    write_save(&settings, &save).unwrap();
+
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins)
+        .add_plugins(StatesPlugin)
+        .init_resource::<PlayerModifiers>()
+        .insert_resource(SaveSettings {
+            directory: dir.clone(),
+            ..Default::default()
+        })
+        .add_plugins(CorePlugin)
+        .add_plugins(SavePlugin);
+    app.update();
+
+    // Cambio sólo en memoria (sin evento que dispare guardado) y borramos disco.
+    app.world_mut()
+        .resource_mut::<CurrentSave>()
+        .data
+        .as_mut()
+        .unwrap()
+        .playtime_seconds = 105.0;
+    std::fs::remove_file(dir.join("slot_0.ron")).unwrap();
+
+    app.world_mut().write_message(bevy::app::AppExit::Success);
+    app.update();
+
+    let flushed = read_save_from(&dir.join("slot_0.ron")).unwrap().unwrap();
+    assert!(
+        flushed.playtime_seconds >= 105.0,
+        "el volcado al salir persistió el playtime en memoria"
+    );
 
     std::fs::remove_dir_all(dir).ok();
 }

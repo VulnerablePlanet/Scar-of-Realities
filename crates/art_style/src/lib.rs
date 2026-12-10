@@ -30,7 +30,7 @@ impl Plugin for ArtStylePlugin {
         app.init_resource::<ArtStyle>()
             .init_resource::<StyleQuality>()
             .init_resource::<ArtisticIntensity>()
-            .add_message::<scar_core::messages::GraphicsQualityChanged>()
+            // `GraphicsQualityChanged` lo registra `CorePlugin` (dueño único).
             .add_systems(Update, apply_graphics_quality)
             .add_plugins(MaterialPlugin::<StyleMaterial>::default());
     }

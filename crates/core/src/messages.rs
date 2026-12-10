@@ -8,6 +8,11 @@ use bevy::prelude::*;
 use crate::states::CurrentDimension;
 
 /// La dimensión terminó (éxito o abandono).
+///
+/// Semántica fija (ADR 0014): `success: true` significa completada (otorga Eco
+/// y progreso). `success: false` significa que el jugador no cumplió el objetivo
+/// (temporizador agotado, captura, abandono con reinicio interno agotado): no
+/// otorga progreso. El fallo sistémico o de recuperación usa [`DimensionFailed`].
 #[derive(Message, Debug, Clone)]
 pub struct DimensionCompleted {
     pub dimension: CurrentDimension,
@@ -24,7 +29,12 @@ pub struct DockPrompt {
     pub locked: bool,
 }
 
-/// La dimensión falló y el FallbackErrorHandler pidió volver al Hub.
+/// La dimensión falló por una razón sistémica o de recuperación (no por el
+/// resultado del juego): el Hub devuelve al jugador sin otorgar progreso.
+///
+/// Semántica fija (ADR 0014): un mal resultado *jugable* (perder, tiempo
+/// agotado) se expresa con [`DimensionCompleted`] y `success: false`; este
+/// mensaje es para errores que el jugador no causó.
 #[derive(Message, Debug, Clone)]
 pub struct DimensionFailed {
     pub dimension: CurrentDimension,
@@ -35,6 +45,14 @@ pub struct DimensionFailed {
 #[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SaveAvailable {
     pub available: bool,
+}
+
+/// El guardado en disco falló: la partida sigue viva en memoria, pero el
+/// progreso no se persistió. La UI lo muestra como aviso (RES-01 de la
+/// auditoría); ningún sistema debe asumir que `CurrentSave` está en disco.
+#[derive(Message, Debug, Clone)]
+pub struct SaveFailed {
+    pub reason: String,
 }
 
 /// Eco desbloqueado; modifica `PlayerModifiers`, nunca desbloquea mecánicas.

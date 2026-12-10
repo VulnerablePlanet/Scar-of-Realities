@@ -5,6 +5,7 @@
 //! integre `bevy_enhanced_input` (ADR 0005) solo cambia este plugin, no los
 //! consumidores.
 
+use crate::localization::{Language, StringId, tr};
 use bevy::input::ButtonInput;
 use bevy::input::gamepad::GamepadButton;
 use bevy::input::touch::Touches;
@@ -43,20 +44,30 @@ impl PlayerAction {
         PlayerAction::Pause,
     ];
 
-    /// Etiqueta visible en español para la interfaz de ajustes.
-    pub const fn label(self) -> &'static str {
+    /// Clave de traducción de la acción (catálogo es/en).
+    pub const fn string_id(self) -> StringId {
         match self {
-            PlayerAction::MoveForward => "Avanzar",
-            PlayerAction::MoveBack => "Retroceder",
-            PlayerAction::MoveLeft => "Mover izquierda",
-            PlayerAction::MoveRight => "Mover derecha",
-            PlayerAction::TurnLeft => "Girar izquierda",
-            PlayerAction::TurnRight => "Girar derecha",
-            PlayerAction::Shoot => "Disparar",
-            PlayerAction::Interact => "Interactuar",
-            PlayerAction::Boost => "Impulso",
-            PlayerAction::Pause => "Pausa",
+            PlayerAction::MoveForward => StringId::ActionMoveForward,
+            PlayerAction::MoveBack => StringId::ActionMoveBack,
+            PlayerAction::MoveLeft => StringId::ActionMoveLeft,
+            PlayerAction::MoveRight => StringId::ActionMoveRight,
+            PlayerAction::TurnLeft => StringId::ActionTurnLeft,
+            PlayerAction::TurnRight => StringId::ActionTurnRight,
+            PlayerAction::Shoot => StringId::ActionShoot,
+            PlayerAction::Interact => StringId::ActionInteract,
+            PlayerAction::Boost => StringId::ActionBoost,
+            PlayerAction::Pause => StringId::ActionPause,
         }
+    }
+
+    /// Etiqueta visible en el idioma indicado.
+    pub fn label_in(self, lang: Language) -> &'static str {
+        tr(lang, self.string_id())
+    }
+
+    /// Etiqueta visible en español para la interfaz de ajustes.
+    pub fn label(self) -> &'static str {
+        self.label_in(Language::Es)
     }
 }
 
@@ -110,7 +121,11 @@ impl Plugin for KeyboardActionPlugin {
         app.init_resource::<KeyBindings>()
             .init_resource::<PlayerActions>()
             .init_resource::<TouchActions>()
-            .add_systems(PreUpdate, (update_touch_actions, update_actions).chain());
+            .init_resource::<TouchButtons>()
+            .add_systems(
+                PreUpdate,
+                (update_touch_actions, update_actions, clear_button_pulses).chain(),
+            );
     }
 }
 
@@ -944,6 +959,40 @@ impl TouchActions {
     }
 }
 
+/// Acciones originadas por los botones táctiles de la UI (móvil).
+///
+/// A diferencia de [`TouchActions`] (se recalcula cada frame desde los toques),
+/// un botón táctil emite un **pulso de un frame**: [`clear_button_pulses`] lo
+/// limpia justo después de que [`update_actions`] lo consuma, de modo que
+/// `just_pressed` ve siempre un flanco por pulsación y una segunda pulsación
+/// vuelve a generarlo.
+#[derive(Resource, Debug, Default)]
+pub struct TouchButtons {
+    pulse: u16,
+}
+
+impl TouchButtons {
+    fn bit(action: PlayerAction) -> u16 {
+        1 << (action as u16)
+    }
+
+    /// Registra la pulsación de un botón táctil (la consume el próximo frame).
+    pub fn press(&mut self, action: PlayerAction) {
+        self.pulse |= Self::bit(action);
+    }
+
+    /// ¿El botón táctil está pulsado en el frame actual?
+    pub fn pressed(&self, action: PlayerAction) -> bool {
+        self.pulse & Self::bit(action) != 0
+    }
+}
+
+/// Limpia los pulsos después de calcular [`PlayerActions`]: el pulso dura
+/// exactamente un frame.
+fn clear_button_pulses(mut buttons: ResMut<TouchButtons>) {
+    buttons.pulse = 0;
+}
+
 /// Traduce los toques de la pantalla a acciones de jugador.
 fn update_touch_actions(
     touches: Option<Res<Touches>>,
@@ -980,11 +1029,13 @@ fn update_actions(
     keyboard: Option<Res<ButtonInput<KeyCode>>>,
     gamepad: Option<Res<ButtonInput<GamepadButton>>>,
     touch: Res<TouchActions>,
+    buttons: Res<TouchButtons>,
     mut actions: ResMut<PlayerActions>,
 ) {
     for action in PlayerAction::ALL {
         let pressed = bindings.is_pressed(action, keyboard.as_deref(), gamepad.as_deref())
-            || touch.pressed(action);
+            || touch.pressed(action)
+            || buttons.pressed(action);
         actions.set(action, pressed);
     }
 }
@@ -1114,6 +1165,50 @@ mod tests {
         touch.set(PlayerAction::MoveLeft, true);
         assert!(touch.pressed(PlayerAction::MoveLeft));
         assert!(!touch.pressed(PlayerAction::MoveRight));
+    }
+
+    #[test]
+    fn touch_button_pulse_lasts_one_frame() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<ButtonInput<KeyCode>>()
+            .add_plugins(KeyboardActionPlugin);
+        app.update();
+
+        // Un pulso de botón táctil produce exactamente un flanco `just_pressed`.
+        app.world_mut()
+            .resource_mut::<TouchButtons>()
+            .press(PlayerAction::Interact);
+        app.update();
+        let actions = app.world().resource::<PlayerActions>();
+        assert!(actions.pressed(PlayerAction::Interact));
+        assert!(actions.just_pressed(PlayerAction::Interact));
+
+        // El pulso se limpió: al frame siguiente la acción ya no está pulsada.
+        app.update();
+        let actions = app.world().resource::<PlayerActions>();
+        assert!(!actions.pressed(PlayerAction::Interact));
+        assert!(!actions.just_pressed(PlayerAction::Interact));
+
+        // Una segunda pulsación vuelve a generar flanco (no queda "pegada").
+        app.world_mut()
+            .resource_mut::<TouchButtons>()
+            .press(PlayerAction::Pause);
+        app.update();
+        assert!(
+            app.world()
+                .resource::<PlayerActions>()
+                .just_pressed(PlayerAction::Pause)
+        );
+    }
+
+    #[test]
+    fn action_labels_are_localized() {
+        assert_eq!(PlayerAction::Shoot.label_in(Language::Es), "Disparar");
+        assert_eq!(PlayerAction::Shoot.label_in(Language::En), "Shoot");
+        assert_eq!(PlayerAction::Pause.label_in(Language::En), "Pause");
+        // El helper en español delega en el catálogo.
+        assert_eq!(PlayerAction::Boost.label(), "Impulso");
     }
 
     #[test]

@@ -12,7 +12,7 @@
 
 use bevy::prelude::*;
 use scar_core::input::KeyBindings;
-use scar_core::localization::{Language, detect_system_language};
+use scar_core::localization::Language;
 use scar_core::messages::{
     DimensionCompleted, DimensionFailed, EchoUnlocked, PlayerModifiers, SaveAvailable,
 };
@@ -20,10 +20,13 @@ use scar_core::states::AppState;
 use serde::Deserialize;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 pub mod data;
 
-pub use data::{CURRENT_SCHEMA, DimensionProgress, EchoKey, EchoSet, PlayerState, SaveData};
+pub use data::{
+    AudioSave, CURRENT_SCHEMA, DimensionProgress, EchoKey, EchoSet, PlayerState, SaveData,
+};
 
 /// Errores de guardado: recuperables, nunca panic.
 #[derive(Debug, thiserror::Error)]
@@ -40,6 +43,10 @@ pub enum SaveError {
     FutureVersion { found: u32, current: u32 },
     #[error("falta la migración de la versión {0} a la {1}")]
     MissingMigration(u32, u32),
+    /// SEC-02 de la auditoría: el archivo supera el tamaño máximo admitido y
+    /// no se carga en memoria.
+    #[error("save demasiado grande ({bytes} bytes > máximo {max})")]
+    TooLarge { bytes: u64, max: u64 },
 }
 
 /// Migración de save: recibe el texto de la versión `n` y devuelve el de `n + 1`.
@@ -72,6 +79,7 @@ pub fn migrate_1_to_2(text: &str) -> Result<String, SaveError> {
         playtime_seconds: old.playtime_seconds,
         bindings: old.bindings,
         language: old.language,
+        audio: AudioSave::default(),
     };
     ron::ser::to_string_pretty(&upgraded, ron::ser::PrettyConfig::default())
         .map_err(|error| SaveError::Corrupt(error.to_string()))
@@ -100,21 +108,53 @@ pub fn migrate_2_to_3(text: &str) -> Result<String, SaveError> {
         playtime_seconds: old.playtime_seconds,
         bindings: old.bindings,
         language: Language::Es,
+        audio: AudioSave::default(),
+    };
+    ron::ser::to_string_pretty(&upgraded, ron::ser::PrettyConfig::default())
+        .map_err(|error| SaveError::Corrupt(error.to_string()))
+}
+
+/// Forma congelada de un save en esquema 3 (antes del audio) para migrarlo.
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct SaveDataV3 {
+    player: PlayerState,
+    echoes: EchoSet,
+    dimensions: Vec<DimensionProgress>,
+    playtime_seconds: f64,
+    bindings: KeyBindings,
+    language: Language,
+}
+
+/// Migración del esquema 3 al 4: añade `audio` (por defecto, los volúmenes
+/// estándar de `scar_audio`).
+pub fn migrate_3_to_4(text: &str) -> Result<String, SaveError> {
+    let old: SaveDataV3 =
+        ron::from_str(text).map_err(|error| SaveError::Corrupt(error.to_string()))?;
+    let upgraded = SaveData {
+        schema_version: 4,
+        player: old.player,
+        echoes: old.echoes,
+        dimensions: old.dimensions,
+        playtime_seconds: old.playtime_seconds,
+        bindings: old.bindings,
+        language: old.language,
+        audio: AudioSave::default(),
     };
     ron::ser::to_string_pretty(&upgraded, ron::ser::PrettyConfig::default())
         .map_err(|error| SaveError::Corrupt(error.to_string()))
 }
 
 /// Migraciones registradas: índice `i` migra de la versión `i + 1` a la `i + 2`.
-pub const MIGRATIONS: &[Migration] = &[migrate_1_to_2, migrate_2_to_3];
+pub const MIGRATIONS: &[Migration] = &[migrate_1_to_2, migrate_2_to_3, migrate_3_to_4];
 
 pub struct SavePlugin;
 
 impl Plugin for SavePlugin {
     fn build(&self, app: &mut App) {
-        if !app.world().contains_resource::<Language>() {
-            app.insert_resource(detect_system_language());
-        }
+        // Los mensajes de dominio (SaveAvailable, DimensionCompleted, ...) los
+        // registra `CorePlugin` como dueño único; aquí sólo se registran los
+        // mensajes propios del guardado.
         app.init_resource::<SaveSettings>()
             .init_resource::<CurrentSave>()
             .init_resource::<KeyBindings>()
@@ -122,11 +162,6 @@ impl Plugin for SavePlugin {
             .init_resource::<SyncedLanguage>()
             .add_message::<SaveRequested>()
             .add_message::<SaveLoaded>()
-            .add_message::<SaveAvailable>()
-            .add_message::<DimensionCompleted>()
-            .add_message::<EchoUnlocked>()
-            .add_message::<DimensionFailed>()
-            .add_message::<scar_core::messages::NewGameRequested>()
             .add_systems(Startup, load_save_on_startup)
             .add_systems(OnEnter(AppState::Menu), publish_save_available_on_menu)
             .add_systems(
@@ -137,6 +172,8 @@ impl Plugin for SavePlugin {
                     handle_save_requests,
                     handle_load_requests,
                     publish_save_available_on_change,
+                    autosave_tick,
+                    save_on_exit,
                 )
                     .chain(),
             );
@@ -152,6 +189,9 @@ pub struct SaveSettings {
     pub directory: PathBuf,
     /// Permite desactivar la escritura en disco (p. ej. en tests sin E/S).
     pub enabled: bool,
+    /// SEC-02: tamaño máximo admitido de un save; por encima se rechaza sin
+    /// leerlo (un archivo anormalmente grande no debe cargarse en memoria).
+    pub max_save_bytes: u64,
 }
 
 impl Default for SaveSettings {
@@ -162,6 +202,7 @@ impl Default for SaveSettings {
             autosave_seconds: 60.0,
             directory: default_save_directory(),
             enabled: true,
+            max_save_bytes: 10 * 1024 * 1024,
         }
     }
 }
@@ -267,19 +308,58 @@ pub fn write_save(settings: &SaveSettings, data: &SaveData) -> Result<PathBuf, S
 
 /// Lee y migra un save. `Ok(None)` si el archivo no existe.
 pub fn read_save(settings: &SaveSettings) -> Result<Option<SaveData>, SaveError> {
-    read_save_from(&settings.save_path())
+    read_save_from_with_limit(&settings.save_path(), settings.max_save_bytes)
 }
 
 /// Lee y migra un save de una ruta concreta (testeable sin sistema de archivos global).
 pub fn read_save_from(path: &Path) -> Result<Option<SaveData>, SaveError> {
+    read_save_from_with_limit(path, 10 * 1024 * 1024)
+}
+
+/// Como [`read_save_from_with_limit`] pero con el límite explícito (SEC-02).
+pub fn read_save_from_with_limit(
+    path: &Path,
+    max_bytes: u64,
+) -> Result<Option<SaveData>, SaveError> {
     if !path.exists() {
         return Ok(None);
+    }
+    let bytes = fs::metadata(path)
+        .map_err(|source| SaveError::Io {
+            path: path.to_path_buf(),
+            source,
+        })?
+        .len();
+    if bytes > max_bytes {
+        return Err(SaveError::TooLarge {
+            bytes,
+            max: max_bytes,
+        });
     }
     let text = fs::read_to_string(path).map_err(|source| SaveError::Io {
         path: path.to_path_buf(),
         source,
     })?;
     migrate_and_parse(&text).map(Some)
+}
+
+/// SEC-03: preserva un save corrupto renombrándolo con marca de tiempo antes
+/// de que cualquier escritura posterior lo sobrescriba. Los errores de E/S y
+/// las versiones futuras NO se cuarentenan (un save futuro es válido para una
+/// versión más nueva del juego).
+pub fn quarantine_corrupt_save(path: &Path) {
+    if !path.exists() {
+        return;
+    }
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let target = path.with_extension(format!("ron.corrupt-{stamp}"));
+    match fs::rename(path, &target) {
+        Ok(()) => tracing::info!("save corrupto preservado en {}", target.display()),
+        Err(error) => tracing::error!("no se pudo cuarentenar el save: {error}"),
+    }
 }
 
 /// Sonda tolerante: solo lee `schema_version` e ignora el resto de campos.
@@ -417,7 +497,11 @@ fn apply_loaded_save(params: &mut LoadSaveParams, reset_on_empty: bool) {
             params.loaded.write(SaveLoaded::Empty);
         }
         Err(error) => {
-            // Un save roto no tumba el juego.
+            // Un save roto no tumba el juego: se conserva una copia cuarentenada
+            // (SEC-03) y la app continúa con un save vacío.
+            if matches!(error, SaveError::Corrupt(_)) {
+                quarantine_corrupt_save(&params.settings.save_path());
+            }
             tracing::error!("save no cargado: {error}");
             if reset_on_empty {
                 if let Some(mods) = params.modifiers.as_deref_mut() {
@@ -455,6 +539,7 @@ struct TrackSaveEventsParams<'w, 's> {
     completed: MessageReader<'w, 's, DimensionCompleted>,
     unlocked: MessageReader<'w, 's, EchoUnlocked>,
     failed: MessageReader<'w, 's, DimensionFailed>,
+    audio_changed: MessageReader<'w, 's, scar_core::messages::AudioSettingsChanged>,
     time: Option<Res<'w, Time>>,
     app_state: Option<Res<'w, State<AppState>>>,
     key_bindings: Option<Res<'w, KeyBindings>>,
@@ -469,6 +554,8 @@ struct TrackSaveEventsParams<'w, 's> {
 fn handle_new_game_request(
     mut requests: MessageReader<scar_core::messages::NewGameRequested>,
     mut modifiers: Option<ResMut<PlayerModifiers>>,
+    settings: Res<SaveSettings>,
+    current: Res<CurrentSave>,
     mut requested: MessageWriter<SaveRequested>,
 ) {
     if requests.read().count() == 0 {
@@ -477,8 +564,26 @@ fn handle_new_game_request(
     if let Some(mods) = modifiers.as_deref_mut() {
         *mods = PlayerModifiers::default();
     }
+    // DAT-01 de la auditoría: antes de sobrescribir, la partida anterior se
+    // conserva como `.bak` para poder recuperarla manualmente.
+    if settings.enabled && current.data.is_some() {
+        backup_save_file(&settings);
+    }
     // Se pide un save vacío: sobrescribe el archivo de la partida anterior.
     requested.write(SaveRequested(empty_save()));
+}
+
+/// Copia `slot_N.ron` a `slot_N.ron.bak` (DAT-01). Errores de copia: solo log.
+pub fn backup_save_file(settings: &SaveSettings) {
+    let path = settings.save_path();
+    if !path.exists() {
+        return;
+    }
+    let backup = path.with_extension("ron.bak");
+    match fs::copy(&path, &backup) {
+        Ok(_) => tracing::info!("partida anterior conservada en {}", backup.display()),
+        Err(error) => tracing::error!("no se pudo respaldar el save: {error}"),
+    }
 }
 
 fn track_game_events_for_save(mut params: TrackSaveEventsParams) {
@@ -504,12 +609,23 @@ fn track_game_events_for_save(mut params: TrackSaveEventsParams) {
         .language
         .as_deref()
         .is_some_and(|lang| *lang != params.synced_language.0);
+    // Los ajustes de audio viajan como mensaje de dominio (schema 4): se
+    // persisten con el save en vez de perderse al reiniciar (auditoría #3).
+    let mut audio: Option<AudioSave> = None;
+    for message in params.audio_changed.read() {
+        audio = Some(AudioSave {
+            music_volume: message.music_volume.clamp(0.0, 1.0),
+            sfx_volume: message.sfx_volume.clamp(0.0, 1.0),
+            muted: message.muted,
+        });
+    }
 
     if completed_events.is_empty()
         && unlocked_events.is_empty()
         && !has_failed
         && !bindings_changed
         && !language_changed
+        && audio.is_none()
     {
         return;
     }
@@ -524,6 +640,10 @@ fn track_game_events_for_save(mut params: TrackSaveEventsParams) {
     if let Some(lang) = params.language.as_deref() {
         data.language = *lang;
         params.synced_language.0 = *lang;
+    }
+    if let Some(audio) = audio {
+        data.audio = audio;
+        dirty = true;
     }
 
     for done in completed_events {
@@ -554,19 +674,82 @@ fn handle_save_requests(
     mut current: ResMut<CurrentSave>,
     mut synced_bindings: ResMut<SyncedKeyBindings>,
     mut synced_language: ResMut<SyncedLanguage>,
+    mut failed: MessageWriter<scar_core::messages::SaveFailed>,
 ) {
     for request in requests.read() {
-        current.data = Some(request.0.clone());
-        synced_bindings.0 = request.0.bindings.clone();
-        synced_language.0 = request.0.language;
         if !settings.enabled {
+            current.data = Some(request.0.clone());
+            synced_bindings.0 = request.0.bindings.clone();
+            synced_language.0 = request.0.language;
             continue;
         }
+        // RES-01 de la auditoría: primero disco, después memoria. Si la
+        // escritura falla, `CurrentSave` NO afirma que está guardado y la UI
+        // avisa con `SaveFailed`.
         match write_save(&settings, &request.0) {
             Ok(path) => {
+                current.data = Some(request.0.clone());
+                synced_bindings.0 = request.0.bindings.clone();
+                synced_language.0 = request.0.language;
                 tracing::info!("save escrito en {}", path.display());
             }
-            Err(error) => tracing::error!("no se pudo guardar: {error}"),
+            Err(error) => {
+                tracing::error!("no se pudo guardar: {error}");
+                failed.write(scar_core::messages::SaveFailed {
+                    reason: error.to_string(),
+                });
+            }
+        }
+    }
+}
+
+/// DAT-03: autoguardado periódico mientras hay partida en curso.
+///
+/// Complementa (no sustituye) al guardado por eventos: persiste el
+/// `playtime_seconds` acumulado y cualquier cambio en memoria aunque no haya
+/// ocurrido ningún evento de dominio.
+fn autosave_tick(
+    time: Res<Time>,
+    settings: Res<SaveSettings>,
+    current: Res<CurrentSave>,
+    app_state: Option<Res<State<AppState>>>,
+    mut requests: MessageWriter<SaveRequested>,
+    mut timer: Local<Timer>,
+) {
+    let in_game = app_state
+        .as_ref()
+        .is_some_and(|state| *state.get() == AppState::InGame);
+    if !settings.enabled || settings.autosave_seconds <= 0.0 || !in_game {
+        return;
+    }
+    if timer.duration() != Duration::from_secs_f32(settings.autosave_seconds) {
+        *timer = Timer::from_seconds(settings.autosave_seconds, TimerMode::Repeating);
+        timer.reset();
+    }
+    if timer.tick(time.delta()).just_finished()
+        && let Some(data) = current.data.as_ref()
+    {
+        requests.write(SaveRequested(data.clone()));
+    }
+}
+
+/// RES-02: al pedir el proceso salir (menú → Salir, cierre de ventana),
+/// vuelca a disco lo que haya en memoria. El runner consume `AppExit` después
+/// de esta corrida de `Update`, así que aquí todavía hay frame.
+fn save_on_exit(
+    mut exits: MessageReader<bevy::app::AppExit>,
+    settings: Res<SaveSettings>,
+    current: Res<CurrentSave>,
+) {
+    if exits.read().count() == 0 {
+        return;
+    }
+    if settings.enabled
+        && let Some(data) = current.data.as_ref()
+    {
+        match write_save(&settings, data) {
+            Ok(path) => tracing::info!("save volcado al salir en {}", path.display()),
+            Err(error) => tracing::error!("no se pudo guardar al salir: {error}"),
         }
     }
 }

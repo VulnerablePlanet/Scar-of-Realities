@@ -14,8 +14,9 @@ use scar_core::states::DimensionId;
 
 /// Versión actual del formato del save.
 ///
-/// Historial: 1 = inicial · 2 = controles reasignables · 3 = idioma.
-pub const CURRENT_SCHEMA: u32 = 3;
+/// Historial: 1 = inicial · 2 = controles reasignables · 3 = idioma ·
+/// 4 = ajustes de audio.
+pub const CURRENT_SCHEMA: u32 = 4;
 
 /// Contenido completo de un save.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, Resource)]
@@ -31,6 +32,9 @@ pub struct SaveData {
     pub bindings: KeyBindings,
     /// Idioma elegido por el jugador (migrado a `Language::Es` en v2 -> v3).
     pub language: Language,
+    /// Ajustes de audio elegidos por el jugador (añadidos en v4, migrados a
+    /// los valores por defecto de `scar_audio::AudioSettings`).
+    pub audio: AudioSave,
 }
 
 impl SaveData {
@@ -60,6 +64,8 @@ impl SaveData {
 /// Estado del jugador persistente.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PlayerState {
+    /// Reservado (auditoría DAT-03): la posición de la nave aún no la escribe
+    /// ningún sistema de gameplay; se conserva para no romper el esquema.
     pub position: [f32; 3],
     pub last_dimension: Option<DimensionId>,
 }
@@ -133,6 +139,8 @@ pub struct DimensionProgress {
     pub dimension: DimensionId,
     pub completed: bool,
     pub times_completed: u32,
+    /// Reservados (auditoría DAT-03): ningún sistema los escribe todavía;
+    /// se conservan en el esquema porque eliminarlos obligaría a una migración.
     pub best_time_seconds: Option<f64>,
     pub best_score: u32,
 }
@@ -145,6 +153,28 @@ impl Default for DimensionProgress {
             times_completed: 0,
             best_time_seconds: None,
             best_score: 0,
+        }
+    }
+}
+
+/// Ajustes de audio persistidos (schema 4).
+///
+/// Los valores por defecto replican `scar_audio::AudioSettings::default`;
+/// `scar_save` no puede depender de `scar_audio` (misma capa), de modo que la
+/// sincronización vivo<->save la hace el puente de `scar_app`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AudioSave {
+    pub music_volume: f32,
+    pub sfx_volume: f32,
+    pub muted: bool,
+}
+
+impl Default for AudioSave {
+    fn default() -> Self {
+        Self {
+            music_volume: 0.6,
+            sfx_volume: 0.8,
+            muted: false,
         }
     }
 }

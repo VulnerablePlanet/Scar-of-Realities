@@ -64,6 +64,9 @@ pub struct ActiveVoice {
     pub started_seq: u64,
     /// Distancia al oyente, si el sonido es espacial.
     pub distance_m: Option<f32>,
+    /// Entidad que reproduce la voz (para poder robarla); `None` en voces
+    /// puramente sintéticas de los tests de la política.
+    pub entity: Option<Entity>,
 }
 
 impl ActiveVoice {
@@ -82,7 +85,7 @@ impl ActiveVoice {
 }
 
 /// Voz en curso tal como la ve la política (sólo lo que necesita decidir).
-#[derive(Resource, Debug, Default)]
+#[derive(Resource, Debug, Clone, Default)]
 pub struct ActiveVoices {
     pub voices: Vec<ActiveVoice>,
     /// Secuencia monótona de peticiones: da antigüedad sin depender de `Time`.
@@ -108,13 +111,19 @@ impl ActiveVoices {
     }
 
     /// Registra una voz admitida y devuelve su secuencia.
-    pub fn push(&mut self, priority: SfxPriority, group: Option<SfxGroup>) -> u64 {
+    pub fn push(
+        &mut self,
+        priority: SfxPriority,
+        group: Option<SfxGroup>,
+        entity: Option<Entity>,
+    ) -> u64 {
         self.seq += 1;
         self.voices.push(ActiveVoice {
             priority,
             group,
             started_seq: self.seq,
             distance_m: None,
+            entity,
         });
         self.seq
     }
@@ -274,8 +283,8 @@ mod tests {
     fn group_limit_drops_before_global_limit() {
         let mut active = ActiveVoices::default();
         let group = SfxGroup(1);
-        active.push(SfxPriority::Normal, Some(group));
-        active.push(SfxPriority::Normal, Some(group));
+        active.push(SfxPriority::Normal, Some(group), None);
+        active.push(SfxPriority::Normal, Some(group), None);
         // El pool global tiene hueco, pero el grupo ya está lleno.
         assert_eq!(
             admit(SfxPriority::Critical, Some(group), &active, &budget()),
@@ -286,9 +295,9 @@ mod tests {
     #[test]
     fn critical_steals_ambient_when_full() {
         let mut active = ActiveVoices::default();
-        active.push(SfxPriority::Ambient, None);
-        active.push(SfxPriority::Normal, None);
-        active.push(SfxPriority::Normal, None);
+        active.push(SfxPriority::Ambient, None, None);
+        active.push(SfxPriority::Normal, None, None);
+        active.push(SfxPriority::Normal, None, None);
         let decision = admit(SfxPriority::Critical, None, &active, &budget());
         assert!(
             matches!(decision, Admission::Steal(0)),
@@ -300,7 +309,7 @@ mod tests {
     fn equal_priority_never_steals() {
         let mut active = ActiveVoices::default();
         for _ in 0..3 {
-            active.push(SfxPriority::Normal, None);
+            active.push(SfxPriority::Normal, None, None);
         }
         assert_eq!(
             admit(SfxPriority::Normal, None, &active, &budget()),
@@ -316,12 +325,14 @@ mod tests {
             group: None,
             started_seq: 1,
             distance_m: Some(40.0),
+            entity: None,
         };
         let ambient = ActiveVoice {
             priority: SfxPriority::Ambient,
             group: None,
             started_seq: 2,
             distance_m: Some(1.0),
+            entity: None,
         };
         assert!(
             critical.score(10) > ambient.score(10),

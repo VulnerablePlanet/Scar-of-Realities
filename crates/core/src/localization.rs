@@ -99,10 +99,24 @@ pub enum StringId {
     ToastEchoUnlocked,
     EndingHeadline,
     EndingReturnPrompt,
+    ToastSaveFailed,
+    ConfirmNewGame,
+    ResetControls,
+    RebindCaptureHint,
+    ActionMoveForward,
+    ActionMoveBack,
+    ActionMoveLeft,
+    ActionMoveRight,
+    ActionTurnLeft,
+    ActionTurnRight,
+    ActionShoot,
+    ActionInteract,
+    ActionBoost,
+    ActionPause,
 }
 
 impl StringId {
-    pub const ALL: [StringId; 35] = [
+    pub const ALL: [StringId; 49] = [
         StringId::MainMenuTitle,
         StringId::MenuPlay,
         StringId::MenuContinue,
@@ -138,6 +152,20 @@ impl StringId {
         StringId::ToastEchoUnlocked,
         StringId::EndingHeadline,
         StringId::EndingReturnPrompt,
+        StringId::ToastSaveFailed,
+        StringId::ConfirmNewGame,
+        StringId::ResetControls,
+        StringId::RebindCaptureHint,
+        StringId::ActionMoveForward,
+        StringId::ActionMoveBack,
+        StringId::ActionMoveLeft,
+        StringId::ActionMoveRight,
+        StringId::ActionTurnLeft,
+        StringId::ActionTurnRight,
+        StringId::ActionShoot,
+        StringId::ActionInteract,
+        StringId::ActionBoost,
+        StringId::ActionPause,
     ];
 
     /// Respaldo estático en español si una tabla RON fallara o faltara una clave.
@@ -156,7 +184,7 @@ impl StringId {
             StringId::SettingsLanguage => "Idioma",
             StringId::SettingsBack => "Volver",
             StringId::SettingsFooterHint => {
-                "Flechas: elegir y ajustar · Enter: confirmar · Esc: volver"
+                "Flechas: elegir y ajustar · Enter: confirmar/reasignar · Esc: cancelar/volver"
             }
             StringId::ValueYes => "Sí",
             StringId::ValueNo => "No",
@@ -184,6 +212,22 @@ impl StringId {
             StringId::ToastEchoUnlocked => "Eco desbloqueado: {echo}",
             StringId::EndingHeadline => "Las diez realidades vuelven a latir",
             StringId::EndingReturnPrompt => "Enter para volver al menú",
+            StringId::ToastSaveFailed => "No se pudo guardar la partida: {reason}",
+            StringId::ConfirmNewGame => {
+                "¿Sobrescribir la partida guardada? Enter confirma · Esc cancela"
+            }
+            StringId::ResetControls => "Restaurar por defecto",
+            StringId::RebindCaptureHint => "[Pulsa tecla/botón · Esc cancela]",
+            StringId::ActionMoveForward => "Avanzar",
+            StringId::ActionMoveBack => "Retroceder",
+            StringId::ActionMoveLeft => "Mover izquierda",
+            StringId::ActionMoveRight => "Mover derecha",
+            StringId::ActionTurnLeft => "Girar izquierda",
+            StringId::ActionTurnRight => "Girar derecha",
+            StringId::ActionShoot => "Disparar",
+            StringId::ActionInteract => "Interactuar",
+            StringId::ActionBoost => "Impulso",
+            StringId::ActionPause => "Pausa",
         }
     }
 }
@@ -202,7 +246,7 @@ pub const ES_RON: &str = r#"{
     SettingsGraphics: "Gráficos",
     SettingsLanguage: "Idioma",
     SettingsBack: "Volver",
-    SettingsFooterHint: "Flechas: elegir y ajustar · Enter: confirmar · Esc: volver",
+    SettingsFooterHint: "Flechas: elegir y ajustar · Enter: confirmar/reasignar · Esc: cancelar/volver",
     ValueYes: "Sí",
     ValueNo: "No",
     QualityLow: "Baja",
@@ -225,6 +269,20 @@ pub const ES_RON: &str = r#"{
     ToastEchoUnlocked: "Eco desbloqueado: {echo}",
     EndingHeadline: "Las diez realidades vuelven a latir",
     EndingReturnPrompt: "Enter para volver al menú",
+    ToastSaveFailed: "No se pudo guardar la partida: {reason}",
+    ConfirmNewGame: "¿Sobrescribir la partida guardada? Enter confirma · Esc cancela",
+    ResetControls: "Restaurar por defecto",
+    RebindCaptureHint: "[Pulsa tecla/botón · Esc cancela]",
+    ActionMoveForward: "Avanzar",
+    ActionMoveBack: "Retroceder",
+    ActionMoveLeft: "Mover izquierda",
+    ActionMoveRight: "Mover derecha",
+    ActionTurnLeft: "Girar izquierda",
+    ActionTurnRight: "Girar derecha",
+    ActionShoot: "Disparar",
+    ActionInteract: "Interactuar",
+    ActionBoost: "Impulso",
+    ActionPause: "Pausa",
 }"#;
 
 /// Tabla RON oficial en inglés.
@@ -241,7 +299,7 @@ pub const EN_RON: &str = r#"{
     SettingsGraphics: "Graphics",
     SettingsLanguage: "Language",
     SettingsBack: "Back",
-    SettingsFooterHint: "Arrows: select and adjust · Enter: confirm · Esc: back",
+    SettingsFooterHint: "Arrows: select and adjust · Enter: confirm/rebind · Esc: cancel/back",
     ValueYes: "Yes",
     ValueNo: "No",
     QualityLow: "Low",
@@ -264,6 +322,20 @@ pub const EN_RON: &str = r#"{
     ToastEchoUnlocked: "Echo unlocked: {echo}",
     EndingHeadline: "All ten realities beat once more",
     EndingReturnPrompt: "Press Enter to return to menu",
+    ToastSaveFailed: "Could not save the game: {reason}",
+    ConfirmNewGame: "Overwrite the saved game? Enter confirms · Esc cancels",
+    ResetControls: "Restore defaults",
+    RebindCaptureHint: "[Press key/button · Esc cancels]",
+    ActionMoveForward: "Move forward",
+    ActionMoveBack: "Move back",
+    ActionMoveLeft: "Move left",
+    ActionMoveRight: "Move right",
+    ActionTurnLeft: "Turn left",
+    ActionTurnRight: "Turn right",
+    ActionShoot: "Shoot",
+    ActionInteract: "Interact",
+    ActionBoost: "Boost",
+    ActionPause: "Pause",
 }"#;
 
 /// Errores recuperables al cargar o validar tablas de localización.

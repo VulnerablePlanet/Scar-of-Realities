@@ -22,7 +22,7 @@ pub mod prelude {
     pub use crate::localization::{Language, StringId, tr, tr_args};
     pub use crate::messages::{
         DimensionCompleted, DimensionFailed, DockPrompt, EchoId, EchoUnlocked, PlayerModifiers,
-        SaveAvailable,
+        SaveAvailable, SaveFailed,
     };
     pub use crate::noise::MultiverseNoise;
     pub use crate::plugins::add_shared_plugin;
@@ -44,12 +44,17 @@ impl Plugin for CorePlugin {
             .init_resource::<states::DimensionId>()
             .init_resource::<messages::PlayerModifiers>()
             .init_resource::<noise::MultiverseNoise>()
+            // Dueño único de los mensajes de dominio: el resto de plugins los
+            // leen y escriben, pero nunca los vuelven a registrar (auditoría #9).
             .add_message::<messages::DimensionCompleted>()
             .add_message::<messages::DimensionFailed>()
             .add_message::<messages::EchoUnlocked>()
             .add_message::<messages::DockPrompt>()
             .add_message::<messages::GameCompleted>()
             .add_message::<messages::NewGameRequested>()
-            .add_message::<messages::SaveAvailable>();
+            .add_message::<messages::SaveAvailable>()
+            .add_message::<messages::SaveFailed>()
+            .add_message::<messages::GraphicsQualityChanged>()
+            .add_message::<messages::AudioSettingsChanged>();
     }
 }

@@ -9,3 +9,4 @@ publish.workspace = true
 [dependencies]
 bevy = { workspace = true, features = ["bevy_audio", "vorbis"] }
 scar_core = { workspace = true }
+tracing = { workspace = true }

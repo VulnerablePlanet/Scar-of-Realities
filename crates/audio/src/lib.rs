@@ -7,7 +7,10 @@
 //!
 //! Regla: ningún sistema de gameplay reproduce audio directamente; se pide por
 //! [`MusicRequest`] / [`SfxRequest`] y este crate lo ejecuta. La política de
-//! mezcla (prioridades, voces, ducking) vive en [`mix`].
+//! mezcla (prioridades, voces, ducking) vive en [`mix`]: cada [`SfxRequest`]
+//! pasa por [`mix::admit`], de modo que el presupuesto de voces se aplica de
+//! verdad (PER-01 de la auditoría) y una prioridad inferior nunca desplaza a
+//! una superior.
 //!
 //! Decisión de backend y streaming: ADR 0010.
 
@@ -70,6 +73,10 @@ pub struct SfxRequest {
     pub path: String,
     /// Multiplicador de volumen (1.0 = volumen normal de SFX).
     pub gain: f32,
+    /// Prioridad semántica para la política de admisión ([`mix::SfxPriority`]).
+    pub priority: mix::SfxPriority,
+    /// Familia que comparte límite de concurrencia (`None` = sin límite por grupo).
+    pub group: Option<mix::SfxGroup>,
 }
 
 impl SfxRequest {
@@ -77,6 +84,8 @@ impl SfxRequest {
         Self {
             path: path.into(),
             gain: 1.0,
+            priority: mix::SfxPriority::default(),
+            group: None,
         }
     }
 
@@ -84,6 +93,25 @@ impl SfxRequest {
         self.gain = gain;
         self
     }
+
+    pub fn with_priority(mut self, priority: mix::SfxPriority) -> Self {
+        self.priority = priority;
+        self
+    }
+
+    pub fn with_group(mut self, group: mix::SfxGroup) -> Self {
+        self.group = Some(group);
+        self
+    }
+}
+
+/// Marcador de una voz SFX en reproducción: sus metadatos son los que consume
+/// la política de admisión (`sync_voice_registry` los registra en
+/// [`mix::ActiveVoices`] y [`mix::admit`] decide Play/Steal/Drop).
+#[derive(Component, Debug, Clone, Copy)]
+pub struct SfxVoice {
+    pub priority: mix::SfxPriority,
+    pub group: Option<mix::SfxGroup>,
 }
 
 /// Rutas de los efectos del prototipo (generados con `tools/make_sfx.py`).
@@ -152,10 +180,11 @@ impl Plugin for AudioPlugin {
             .add_message::<MusicRequest>()
             .add_message::<StopMusic>()
             .add_message::<SfxRequest>()
-            .add_message::<scar_core::messages::AudioSettingsChanged>()
+            // `AudioSettingsChanged` lo registra `CorePlugin` (dueño único).
             .add_systems(
                 Update,
                 (
+                    sync_voice_registry,
                     handle_music_requests,
                     handle_sfx_requests,
                     update_song_clock,
@@ -203,22 +232,69 @@ fn handle_music_requests(
     Ok(())
 }
 
+/// Mantiene el registro de voces sincronizado con las entidades que suenan de
+/// verdad: las que terminaron (o fueron robadas) salen y las nuevas se
+/// registran con su prioridad y grupo.
+fn sync_voice_registry(mut voices: ResMut<mix::ActiveVoices>, query: Query<(Entity, &SfxVoice)>) {
+    voices
+        .voices
+        .retain(|voice| voice.entity.is_none_or(|entity| query.get(entity).is_ok()));
+    let registered: Vec<Entity> = voices
+        .voices
+        .iter()
+        .filter_map(|voice| voice.entity)
+        .collect();
+    for (entity, sfx) in &query {
+        if !registered.contains(&entity) {
+            voices.push(sfx.priority, sfx.group, Some(entity));
+        }
+    }
+}
+
 fn handle_sfx_requests(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
     settings: Res<AudioSettings>,
+    voices: Res<mix::ActiveVoices>,
+    budget: Res<mix::VoiceBudget>,
     mut requests: MessageReader<SfxRequest>,
 ) {
+    // Copia de trabajo: dentro del mismo frame las voces ya admitidas también
+    // cuentan para el presupuesto. El registro real se reconcilia en
+    // `sync_voice_registry` (el frame siguiente).
+    let mut working = voices.clone();
     for request in requests.read() {
         let volume = settings.sfx();
         let volume = match volume {
             Volume::Linear(value) => Volume::Linear(value * request.gain),
             other => other,
         };
-        commands.spawn((
-            AudioPlayer::new(asset_server.load(request.path.clone())),
-            PlaybackSettings::DESPAWN.with_volume(volume),
-        ));
+        match mix::admit(request.priority, request.group, &working, &budget) {
+            mix::Admission::Drop => {
+                tracing::debug!(
+                    priority = ?request.priority,
+                    "SFX descartado: presupuesto de voces agotado"
+                );
+                continue;
+            }
+            mix::Admission::Steal(index) => {
+                if let Some(entity) = working.voices[index].entity {
+                    commands.entity(entity).despawn();
+                }
+            }
+            mix::Admission::Play => {}
+        }
+        let entity = commands
+            .spawn((
+                AudioPlayer::new(asset_server.load(request.path.clone())),
+                PlaybackSettings::DESPAWN.with_volume(volume),
+                SfxVoice {
+                    priority: request.priority,
+                    group: request.group,
+                },
+            ))
+            .id();
+        working.push(request.priority, request.group, Some(entity));
     }
 }
 
@@ -308,5 +384,58 @@ mod tests {
         assert_eq!(clock.position, 0.0);
         assert!(!clock.running, "no puntúa hasta que el audio avance");
         assert_eq!(clock.playable_position(), None);
+    }
+
+    /// PER-01 de la auditoría: la política de mezcla (`mix::admit`) se aplica
+    /// de verdad al reproducir SFX, no sólo en sus tests unitarios.
+    #[test]
+    fn sfx_admission_respects_the_voice_budget() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .add_plugins(AssetPlugin::default())
+            .init_asset::<bevy::audio::AudioSource>()
+            .insert_resource(mix::VoiceBudget {
+                max_sfx_voices: 2,
+                max_per_group: 6,
+            })
+            .init_resource::<mix::ActiveVoices>()
+            .init_resource::<AudioSettings>()
+            .add_message::<SfxRequest>()
+            .add_systems(Update, (sync_voice_registry, handle_sfx_requests).chain());
+
+        // Tres peticiones en el mismo frame con presupuesto de 2 voces: la
+        // tercera se descarta (misma prioridad: nunca roba).
+        for _ in 0..3 {
+            app.world_mut()
+                .write_message(SfxRequest::new("audio/sfx/shoot.wav"));
+        }
+        app.update();
+        let voices = app
+            .world_mut()
+            .query::<&SfxVoice>()
+            .iter(app.world())
+            .count();
+        assert_eq!(voices, 2, "el presupuesto de voces limitó el spawn");
+
+        // Con el pool lleno, una petición crítica roba la peor voz.
+        app.world_mut().write_message(
+            SfxRequest::new("audio/sfx/explode.wav").with_priority(mix::SfxPriority::Critical),
+        );
+        app.update();
+        app.update();
+        let sfx_voices: Vec<mix::SfxPriority> = app
+            .world_mut()
+            .query::<&SfxVoice>()
+            .iter(app.world())
+            .map(|voice| voice.priority)
+            .collect();
+        assert!(
+            sfx_voices.contains(&mix::SfxPriority::Critical),
+            "la voz crítica fue admitida: {sfx_voices:?}"
+        );
+        assert!(
+            sfx_voices.len() <= 2,
+            "el registro se mantiene acotado: {sfx_voices:?}"
+        );
     }
 }

@@ -5252,6 +5252,7 @@ version = "0.1.0"
 dependencies = [
  "bevy",
  "scar_core",
+ "tracing",
 ]
 
 [[package]]
