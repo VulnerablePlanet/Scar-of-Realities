@@ -30,10 +30,16 @@ pub const HUB_SPEED: f32 = 18.0;
 pub const CAMERA_OFFSET: Vec3 = Vec3::new(0.0, 14.0, 28.0);
 /// Rigidez del seguimiento de cámara (más alto, más pegada).
 pub const CAMERA_STIFFNESS: f32 = 6.0;
-/// Altura del cristal del Eco en el Hub.
-pub const CRYSTAL_HEIGHT: f32 = 6.0;
+/// Altura del cristal del Eco en el Hub (sobre el suelo del kit de sala).
+pub const CRYSTAL_HEIGHT: f32 = 3.2;
 /// Velocidad de giro del cristal (radianes por segundo).
 pub const CRYSTAL_SPIN: f32 = 0.8;
+/// Altura del orbe que orbita el cristal.
+pub const ORB_HEIGHT: f32 = 4.2;
+/// Radio de la órbita del orbe.
+pub const ORBIT_RADIUS: f32 = 1.8;
+/// Velocidad angular del orbe (radianes por segundo).
+pub const ORBIT_SPEED: f32 = 0.9;
 
 /// Avance del seguimiento de cámara con amortiguación independiente del frame.
 ///
@@ -171,6 +177,13 @@ pub struct HubCamera;
 #[derive(Component, Debug, Default)]
 pub struct EcoCrystal;
 
+/// Orbe que orbita el cristal del Eco.
+#[derive(Component, Debug, Default)]
+pub struct HubOrb {
+    /// Ángulo actual de la órbita, en radianes.
+    pub angle: f32,
+}
+
 pub struct HubPlugin;
 
 impl Plugin for HubPlugin {
@@ -191,6 +204,7 @@ impl Plugin for HubPlugin {
                     hub_clamp_position,
                     hub_camera_follow,
                     hub_spin_crystal,
+                    hub_orbit_orb,
                     hub_update_dock_target,
                     hub_enter_dimension,
                 )
@@ -319,15 +333,32 @@ fn spawn_hub(
         ));
     }
 
-    // Cristal del Eco en el centro: modelo GLB generado con Sculta.
+    // Santuario central: base modular (Sculta), cristal encima y orbe orbitando.
     if let (Some(asset_server), Some(_)) = (asset_server.as_deref(), scene_assets.as_deref()) {
+        let load_scene = |file: &str| {
+            WorldAssetRoot(
+                asset_server
+                    .load(GltfAssetLabel::Scene(0).from_asset(format!("models/{file}.glb"))),
+            )
+        };
+        commands.spawn((
+            Name::new("hub_room_kit"),
+            load_scene("room_kit"),
+            Transform::default(),
+            DespawnOnExit(InGameState::Hub),
+        ));
         commands.spawn((
             Name::new("hub_eco_crystal"),
             EcoCrystal,
-            WorldAssetRoot(
-                asset_server.load(GltfAssetLabel::Scene(0).from_asset("models/eco_crystal.glb")),
-            ),
+            load_scene("eco_crystal"),
             Transform::from_xyz(0.0, CRYSTAL_HEIGHT, 0.0),
+            DespawnOnExit(InGameState::Hub),
+        ));
+        commands.spawn((
+            Name::new("hub_orb"),
+            HubOrb::default(),
+            load_scene("pickup_orb"),
+            Transform::from_xyz(ORBIT_RADIUS, ORB_HEIGHT, 0.0),
             DespawnOnExit(InGameState::Hub),
         ));
     }
@@ -337,6 +368,20 @@ fn spawn_hub(
 fn hub_spin_crystal(time: Res<Time>, mut crystals: Query<&mut Transform, With<EcoCrystal>>) {
     for mut transform in &mut crystals {
         transform.rotate_y(CRYSTAL_SPIN * time.delta_secs());
+    }
+}
+
+/// Hace orbitar el orbe alrededor del cristal.
+fn hub_orbit_orb(time: Res<Time>, mut orbs: Query<(&mut HubOrb, &mut Transform)>) {
+    let delta = ORBIT_SPEED * time.delta_secs();
+    for (mut orb, mut transform) in &mut orbs {
+        orb.angle += delta;
+        transform.translation = Vec3::new(
+            orb.angle.cos() * ORBIT_RADIUS,
+            ORB_HEIGHT,
+            orb.angle.sin() * ORBIT_RADIUS,
+        );
+        transform.rotate_y(delta);
     }
 }
 
