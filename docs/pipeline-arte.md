@@ -1,7 +1,36 @@
 # Pipeline de arte: Blender → textura → Bevy
 
 Cómo producir una textura pictórica para el juego sin tocar código.
-Herramientas: **Blender** (3D y horneado), **Krita** (pintura 2D).
+Herramientas: **Blender** (3D y horneado), **Krita** (pintura 2D) y
+**Sculta** (modelado headless en Rust, opcional).
+
+## Sculta frente a Blender
+
+[Sculta](https://github.com/wrong-nebula/sculta) es un motor de modelado 3D
+headless en Rust puro (CLI + MCP) pensado para agentes: lenguaje declarativo
+`Sculta-Pipe`, booleanos, exportación GLB/OBJ/STL/STEP y previsualización PNG.
+
+| Uso | Herramienta |
+|---|---|
+| Modelado de props y personajes por texto | **Sculta** (rápido, 1,7 MB, sin GUI) |
+| Horneado de texturas (Cycles) | **Blender** (Sculta no hornea texturas) |
+| Rigging y animación de clips | **Blender** |
+| Pintura manual de texturas | **Krita** |
+
+Ejemplo verificado (genera `assets/models/eco_crystal.glb`):
+
+```powershell
+$sculta = "$env:TEMP\sculta-review\target\release\sculta.exe"
+@'
+crystal = cone(0.35, 0.08, 1.6, segs=6)
+  | add(cone(0.08, 0.0, 0.5, segs=6), at=(0, 0, 1.05))
+  | mat("eco", color=(0.55, 0.25, 0.85), metallic=0.2, roughness=0.3, emissive=(0.2, 0.1, 0.4))
+'@ | & $sculta eval --strict --view iso --out assets/models/eco_crystal.glb
+```
+
+El resultado se verifica con `sculta inspect <archivo>`: malla watertight,
+genus, volumen y caja. Además del CLI, Sculta ofrece un servidor MCP; añadirlo
+a la sesión es configuración del perfil de DSH (la hace la persona usuaria).
 
 ## Por qué dos programas
 
