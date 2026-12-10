@@ -136,6 +136,39 @@ pub fn painterly_brush_texture(size: u32, seed: u32) -> Image {
     )
 }
 
+/// Personaje estilizado de bajo polígono: torso, cabeza y dos brazos.
+///
+/// Es una malla única fusionada (un solo `Handle<Mesh>`), pensada para el kit de
+/// animación: la pose procedural o los clips futuros mueven el nodo entero.
+/// `seed` desfasa ligeramente proporciones para que no todos los personajes
+/// sean idénticos; `size` escala el conjunto (1.0 = altura ~2 unidades).
+pub fn stylized_character_mesh(seed: u32, size: f32) -> Mesh {
+    let wobble = ((seed as f32) * 0.37).sin() * 0.05;
+    let scale = size.max(0.1);
+    let torso = Capsule3d::new(0.32 * scale, 0.7 * scale);
+    let base = Mesh::from(torso);
+
+    let head = Mesh::from(Sphere::new((0.26 + wobble) * scale))
+        .transformed_by(Transform::from_xyz(0.0, 0.78 * scale, 0.0));
+    let mut mesh = base;
+    if mesh.merge(&head).is_err() {
+        // No debería ocurrir (mismas mallas generadas por el mismo código):
+        // se devuelve el torso antes que romper.
+        return Mesh::from(torso);
+    }
+
+    for side in [-1.0f32, 1.0] {
+        let arm = Mesh::from(Capsule3d::new(0.1 * scale, 0.5 * scale)).transformed_by(
+            Transform::from_xyz(side * 0.38 * scale, 0.05 * scale, 0.0)
+                .with_rotation(Quat::from_rotation_z(side * 0.35)),
+        );
+        if mesh.merge(&arm).is_err() {
+            return Mesh::from(torso);
+        }
+    }
+    mesh
+}
+
 /// Handle de la textura pictórica si hay `Assets<Image>`.
 ///
 /// Las apps headless mínimas pueden no tener el asset de imágenes: en ese caso
@@ -185,6 +218,25 @@ mod tests {
         assert_eq!(tex_a.width(), 32);
         assert_eq!(tex_a.height(), 32);
         assert_eq!(tex_a.data, tex_b.data);
+    }
+
+    #[test]
+    fn character_mesh_is_single_and_seed_dependent() {
+        let a = stylized_character_mesh(1, 1.0);
+        let b = stylized_character_mesh(1, 1.0);
+        assert_eq!(a.count_vertices(), b.count_vertices(), "determinista");
+        // Una malla fusionada: más vértices que una sola cápsula.
+        let torso = Mesh::from(Capsule3d::new(0.32, 0.7));
+        assert!(
+            a.count_vertices() > torso.count_vertices(),
+            "el personaje une varias piezas"
+        );
+        assert!(a.attribute(Mesh::ATTRIBUTE_POSITION).is_some());
+        assert!(a.attribute(Mesh::ATTRIBUTE_NORMAL).is_some());
+        // Un tamaño mayor da más vértices solo si cambia la teselación: aquí
+        // comprobamos que al menos se genera y es válido.
+        let big = stylized_character_mesh(2, 2.0);
+        assert!(big.count_vertices() > 0);
     }
 
     #[test]

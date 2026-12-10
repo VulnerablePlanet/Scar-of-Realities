@@ -103,7 +103,9 @@ fn spawn_dim03(
     let painterly =
         scar_art_style::procedural::optional_painterly_texture(images.as_deref_mut(), 33);
 
-    assets.player_mesh = Some(meshes.add(Capsule3d::new(0.4, 0.9)));
+    // Personaje fusionado (cuerpo, cabeza y brazos) en vez de una cápsula.
+    assets.player_mesh =
+        Some(meshes.add(scar_art_style::procedural::stylized_character_mesh(3, 1.0)));
     assets.player_material = Some(materials.add(StandardMaterial {
         base_color: Color::srgb(0.55, 0.22, 0.78),
         base_color_texture: painterly.clone(),
