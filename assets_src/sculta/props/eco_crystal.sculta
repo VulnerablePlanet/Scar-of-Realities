@@ -1,0 +1,9 @@
+units("m")
+# Cristal del Eco: dos conos fusionados, bisel suave y origen en la base.
+# Regenerar con tools/sculta/generate_assets.ps1 (valida watertight en CI).
+crystal = cone(0.35, 0.08, 1.6, segs=6)
+  | add(cone(0.08, 0.0, 0.5, segs=6), at=(0, 0, 1.05))
+  | bevel(sharp, 0.03, segs=2)
+  | smooth(30)
+  | mat("eco", color=(0.55, 0.25, 0.85), metallic=0.2, roughness=0.3, emissive=(0.2, 0.1, 0.4))
+  | pivot("base")

@@ -20,17 +20,23 @@ headless en Rust puro (CLI + MCP) pensado para agentes: lenguaje declarativo
 Ejemplo verificado (genera `assets/models/eco_crystal.glb`):
 
 ```powershell
-$sculta = "$env:TEMP\sculta-review\target\release\sculta.exe"
-@'
-crystal = cone(0.35, 0.08, 1.6, segs=6)
-  | add(cone(0.08, 0.0, 0.5, segs=6), at=(0, 0, 1.05))
-  | mat("eco", color=(0.55, 0.25, 0.85), metallic=0.2, roughness=0.3, emissive=(0.2, 0.1, 0.4))
-'@ | & $sculta eval --strict --view iso --out assets/models/eco_crystal.glb
+# Los fuentes viven en assets_src/sculta y los GLB generados se versionan.
+$env:SCULTA_BIN = 'C:\ruta\sculta.exe'   # o tener sculta en PATH
+.\tools\sculta\generate_assets.ps1
 ```
 
-El resultado se verifica con `sculta inspect <archivo>`: malla watertight,
-genus, volumen y caja. Además del CLI, Sculta ofrece un servidor MCP; añadirlo
-a la sesión es configuración del perfil de DSH (la hace la persona usuaria).
+El script, por cada `.sculta` de `assets_src/sculta`:
+
+1. exporta a `assets/models/<nombre>.glb` con `eval --strict --scene`,
+2. inspecciona el GLB con `inspect --json`,
+3. **falla** si la malla no es watertight o tiene aristas no manifold.
+
+Fuentes actuales: `props/eco_crystal`, `props/pickup_orb` (3 LODs en un GLB) y
+`kits/room_kit` (suelo + 4 pilares). El resultado se verifica además con
+`sculta inspect <archivo>`: malla watertight, genus, volumen y caja.
+
+Además del CLI, Sculta ofrece un servidor MCP; añadirlo a la sesión es
+configuración del perfil de DSH (la hace la persona usuaria).
 
 ## Por qué dos programas
 

@@ -1,0 +1,9 @@
+units("m")
+# Kit modular de sala: suelo y cuatro pilares con origen en la base.
+# El kit de escenario del juego (scar_kit_scenery) espera justo este tipo de piezas.
+def pillar(h) = cyl(0.18, h, segs=24, z0=0) | bevel(top_rim, 0.04, segs=2) | pivot("base")
+room_floor = box(6, 6, 0.2, z0=0)
+  | bevel(top_rim, 0.05)
+  | mat("stone", color=(0.5, 0.47, 0.44), roughness=0.9)
+  | group("room/floor")
+inst(pillar(3), at=[(-3, -3, 0.2), (3, -3, 0.2), (-3, 3, 0.2), (3, 3, 0.2)], group="room/pillars", name="pillar")

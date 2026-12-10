@@ -1,0 +1,10 @@
+units("m")
+# Orbe de recogida con anillo, tres LODs en un solo GLB (nodos lod0/lod1/lod2).
+# OJO: decimate descarta UVs, así que se hace unwrap DESPUÉS de decimar.
+# `_base` lleva guion bajo para que no se exporte como parte suelta.
+_ring = torus(0.34, 0.03, segs=40, rings=10) | rot(90, 0, 0)
+_orb = sphere(0.22, segs=32, rings=16)
+_base = _orb | add(_ring) | mat("orb", color=(0.2, 0.9, 1.0), emissive=(0.1, 0.6, 1.0))
+pickup_lod0 = _base | unwrap() | pivot("center")
+pickup_lod1 = _base | decimate(faces=300) | unwrap() | pivot("center")
+pickup_lod2 = _base | decimate(faces=80) | unwrap() | pivot("center")
