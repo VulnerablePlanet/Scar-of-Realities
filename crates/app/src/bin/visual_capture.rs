@@ -11,14 +11,14 @@ use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use bevy::window::{PresentMode, WindowResolution};
 use scar_art_style::{ArtStyle, StyleMaterial, style_material};
 
-/// ResoluciÃƒÂ³n fija de la prueba (pequeÃƒÂ±a para que la referencia pese poco).
+/// Resolución fija de la prueba (pequeña para que la referencia pese poco).
 const WIDTH: u32 = 640;
 const HEIGHT: u32 = 360;
-/// Frames de calentamiento antes de capturar (compilaciÃƒÂ³n de pipelines, streaming).
+/// Frames de calentamiento antes de capturar (compilación de pipelines, streaming).
 const WARMUP_FRAMES: u32 = 300;
 /// Frames que se espera tras pedir la captura para que se escriba en disco.
 /// La espera es fija (no "si el archivo existe") porque un archivo de una
-/// ejecuciÃƒÂ³n anterior harÃƒÂa salir antes de que la captura estuviera lista.
+/// ejecución anterior haría salir antes de que la captura estuviera lista.
 const POST_CAPTURE_FRAMES: u32 = 30;
 /// Ruta de la imagen actual (artefacto, no versionada).
 /// Raíz del workspace: el binario corre con el directorio del paquete, no el
@@ -40,13 +40,13 @@ struct FrameCounter {
 }
 
 fn main() {
-    // Un resto de una ejecuciÃƒÂ³n anterior falsearÃƒÂa la espera.
+    // Un resto de una ejecución anterior falsearía la espera.
     std::fs::remove_file(actual_path()).ok();
 
     App::new()
         .add_plugins(
             DefaultPlugins
-                // Misma raÃƒÂz de assets que el juego (ver `plugins::workspace_asset_path`).
+                // Misma raíz de assets que el juego (ver `plugins::workspace_asset_path`).
                 .set(AssetPlugin {
                     file_path: format!("{}/../../assets", env!("CARGO_MANIFEST_DIR")),
                     ..default()
@@ -74,7 +74,7 @@ fn setup_scene(
     mut materials: ResMut<Assets<StyleMaterial>>,
     style: Res<ArtStyle>,
 ) {
-    // CÃƒÂ¡mara fija: cualquier cambio aquÃƒÂ invalida la referencia.
+    // Cámara fija: cualquier cambio aquàinvalida la referencia.
     commands.spawn((
         Camera3d::default(),
         Msaa::Off,

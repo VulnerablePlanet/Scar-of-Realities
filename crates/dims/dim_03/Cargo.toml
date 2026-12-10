@@ -17,5 +17,5 @@ scar_kit_scenery = { workspace = true }
 
 [features]
 default = []
-# Compila la dimensiÃƒÆ’Ã‚Â³n aislada (binario de pruebas de la dimensiÃƒÆ’Ã‚Â³n).
+# Compila la dimensión aislada (binario de pruebas de la dimensión).
 standalone = []

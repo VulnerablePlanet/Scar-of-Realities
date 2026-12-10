@@ -1,9 +1,9 @@
-//! GeometrÃa procedural surrealista y texturas pictÃ³ricas generadas en CPU.
+//! Geometría procedural surrealista y texturas pictóricas generadas en CPU.
 //!
 //! Las mallas se construyen de forma determinista a partir de una semilla para que
-//! `LOD0` y `LOD1` compartan silueta y puedan instanciarse con un Ãºnico `Handle<Mesh>`.
-//! Para texturas en disco del pipeline de producciÃ³n, `scar_app` habilita `ktx2`
-//! y `basis-universal` (compresiÃ³n BCn/ASTC); aquÃ se generan texturas de pinceladas
+//! `LOD0` y `LOD1` compartan silueta y puedan instanciarse con un único `Handle<Mesh>`.
+//! Para texturas en disco del pipeline de producción, `scar_app` habilita `ktx2`
+//! y `basis-universal` (compresión BCn/ASTC); aquà se generan texturas de pinceladas
 //! en memoria para no depender de archivos binarios en prototipos ni tests headless.
 
 use bevy::asset::RenderAssetUsages;
@@ -12,7 +12,7 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use std::f32::consts::TAU;
 
-/// Genera un monolito/pilar surrealista determinista con torsiÃ³n y lÃ³bulos radiales.
+/// Genera un monolito/pilar surrealista determinista con torsión y lóbulos radiales.
 ///
 /// La misma `seed` produce la misma silueta a distintas resoluciones (`radial_segments`,
 /// `height_rings`), lo que permite emparejar `LOD0` y `LOD1` en `VisibilityRange`.
@@ -38,14 +38,14 @@ pub fn surreal_pillar_mesh(
     for ring in 0..=rings {
         let v = ring as f32 / rings as f32;
         let y = v * total_height;
-        // Estrechamiento orgÃ¡nico hacia la cima y torsiÃ³n helicoidal acotada.
+        // Estrechamiento orgánico hacia la cima y torsión helicoidal acotada.
         let taper = 1.0 - 0.25 * v + 0.12 * (v * TAU + phase).sin();
         let twist = v * 0.9 + phase * 0.25;
 
         for seg in 0..=radial {
             let u = seg as f32 / radial as f32;
             let theta = u * TAU + twist;
-            // LÃ³bulos suaves con amplitud acotada (secciÃ³n 5.1 de S1-bis) para mantener radios > 0.
+            // Lóbulos suaves con amplitud acotada (sección 5.1 de S1-bis) para mantener radios > 0.
             let lobe = 0.16 * (theta * 3.0 + phase).sin() * (v * std::f32::consts::PI).sin()
                 + 0.08 * (theta * 5.0 - v * TAU + phase * 0.5).cos();
             let r = (base_radius * taper * (1.0 + lobe)).max(base_radius * 0.25);
@@ -95,7 +95,7 @@ pub fn surreal_pillar_mesh(
     mesh
 }
 
-/// Genera una textura tileable `Rgba8UnormSrgb` de pinceladas pictÃ³ricas deterministas.
+/// Genera una textura tileable `Rgba8UnormSrgb` de pinceladas pictóricas deterministas.
 ///
 /// Los valores se mantienen luminosos para modular `StandardMaterial::base_color_texture`
 /// sin apagar las paletas saturadas del estilo.

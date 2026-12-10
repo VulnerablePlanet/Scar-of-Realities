@@ -14,5 +14,5 @@ scar_art_style = { workspace = true }
 
 [features]
 default = []
-# Compila la dimensiÃƒÂ³n aislada (binario de pruebas de la dimensiÃƒÂ³n).
+# Compila la dimensión aislada (binario de pruebas de la dimensión).
 standalone = []

@@ -1,13 +1,13 @@
 //! Dimension 02: puzle de placas y puertas (kit de puzle).
 //!
-//! Contrato de dimensiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n (ver `scar_core::dimension`):
+//! Contrato de dimensión (ver `scar_core::dimension`):
 //! - sistemas filtrados por `in_state(CurrentDimension::Dim02)`,
 //! - assets en `OnEnter` dentro de `DimensionLifecycle::Load`,
 //! - entidades con `DespawnOnExit(InGameState::Dimension)`,
 //! - al completar se emite `DimensionCompleted` una sola vez.
 //!
-//! MecÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡nica: el jugador pisa placas para abrir puertas. Una puerta solo se abre
-//! cuando todas sus placas estÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡n activas; la meta final estÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡ detrÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡s de la ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Âºltima.
+//! Mecánica: el jugador pisa placas para abrir puertas. Una puerta solo se abre
+//! cuando todas sus placas están activas; la meta final está detrás de la última.
 
 use bevy::prelude::*;
 use scar_core::dimension::{Dimension, DimensionLifecycle};
@@ -17,9 +17,9 @@ use scar_core::plugins::add_shared_plugin;
 use scar_core::states::{CurrentDimension, InGameState};
 use scar_kit_puzzle::{ChannelStates, Door, PuzzleKitPlugin, Switch};
 
-/// Canales del nivel y nÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Âºmero de placas por canal.
+/// Canales del nivel y número de placas por canal.
 pub const CHANNELS: [(u32, usize); 2] = [(1, 2), (2, 1)];
-/// Radio de activaciÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n de una placa.
+/// Radio de activación de una placa.
 pub const SWITCH_RADIUS: f32 = 1.1;
 /// Distancia a la meta para completar.
 pub const GOAL_RADIUS: f32 = 1.2;
@@ -42,7 +42,7 @@ fn dim02_move_player(
         transform.translation += direction * PLAYER_SPEED * time.delta_secs();
     }
 }
-/// PosiciÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n de inicio del jugador.
+/// Posición de inicio del jugador.
 pub const START: Vec3 = Vec3::new(0.0, 0.5, -6.0);
 
 pub struct Dim02Plugin;
@@ -76,7 +76,7 @@ impl Dimension for Dim02Plugin {
     }
 }
 
-/// Handles fuertes de la dimensiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n: el contrato los suelta al salir.
+/// Handles fuertes de la dimensión: el contrato los suelta al salir.
 #[derive(Resource, Default)]
 pub struct Dim02Assets {
     pub player_mesh: Option<Handle<Mesh>>,
@@ -94,7 +94,7 @@ pub struct Dim02Run {
     pub doors_opened: u32,
 }
 
-/// Meta final de la dimensiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n.
+/// Meta final de la dimensión.
 #[derive(Component, Debug, Default)]
 pub struct Dim02Goal;
 
@@ -211,7 +211,7 @@ fn spawn_dim02(
                 DespawnOnExit(InGameState::Dimension),
             ));
         }
-        // Puerta del canal, detrÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡s de sus placas.
+        // Puerta del canal, detrás de sus placas.
         commands.spawn((
             Name::new(format!("dim_02_door_{channel}")),
             Door {
@@ -239,14 +239,14 @@ fn spawn_dim02(
     }
 }
 
-/// Marcador del jugador de la dimensiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n.
+/// Marcador del jugador de la dimensión.
 #[derive(Component, Debug, Default)]
 pub struct Dim02Player;
 
 /// Activa las placas cuando el jugador se acerca.
 ///
 /// Las placas se enclavan: una vez pisadas quedan activas (si se desactivaran al
-/// alejarse, un canal con 2 placas nunca podrÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Âa completarse caminando).
+/// alejarse, un canal con 2 placas nunca podría completarse caminando).
 fn dim02_switch_activation(
     player: Query<&Transform, With<Dim02Player>>,
     mut switches: Query<(&Transform, &mut Switch)>,
@@ -266,7 +266,7 @@ fn dim02_switch_activation(
     }
 }
 
-/// Abre (y oculta) las puertas cuyo canal estÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡ completo.
+/// Abre (y oculta) las puertas cuyo canal está completo.
 fn dim02_doors(
     mut commands: Commands,
     channels: Res<ChannelStates>,
@@ -283,7 +283,7 @@ fn dim02_doors(
     }
 }
 
-/// Completa la dimensiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n al llegar a la meta con las puertas abiertas.
+/// Completa la dimensión al llegar a la meta con las puertas abiertas.
 fn dim02_reach_goal(
     player: Query<&Transform, With<Dim02Player>>,
     goal: Query<&Transform, With<Dim02Goal>>,
@@ -307,7 +307,7 @@ fn dim02_reach_goal(
     });
 }
 
-/// Punto de entrada para la app y para las pruebas de la dimensiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n aislada.
+/// Punto de entrada para la app y para las pruebas de la dimensión aislada.
 pub fn register(app: &mut App) {
     scar_core::dimension::add_dimension::<Dim02Plugin>(app);
     Dim02Plugin.build(app);

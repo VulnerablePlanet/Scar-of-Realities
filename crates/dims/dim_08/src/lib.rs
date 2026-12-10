@@ -1,12 +1,12 @@
 //! Dimension 08: carrera sin gravedad (deriva) sobre el kit de carreras.
 //!
-//! Contrato de dimensiÃƒÆ’Ã‚Â³n (ver `scar_core::dimension`):
+//! Contrato de dimensión (ver `scar_core::dimension`):
 //! - sistemas filtrados por `in_state(CurrentDimension::Dim08)`,
 //! - assets en `OnEnter` dentro de `DimensionLifecycle::Load`,
 //! - entidades con `DespawnOnExit(InGameState::Dimension)`,
 //! - al completar se emite `DimensionCompleted` una sola vez.
 //!
-//! MecÃƒÆ’Ã‚Â¡nica propia: la nave deriva (conserva parte del impulso al girar) y hay
+//! Mecánica propia: la nave deriva (conserva parte del impulso al girar) y hay
 //! impulsos de "corriente" que empujan hacia fuera del circuito. Es la variante
 //! de carrera que premia frenar y corregir el rumbo antes que girar a fondo.
 
@@ -21,9 +21,9 @@ use scar_kit_racing::{
     AiRacer, Checkpoint, RaceProgress, Racer, RacingKitPlugin, Speed, checkpoint_position,
 };
 
-/// Velocidad mÃƒÆ’Ã‚Â¡xima del jugador.
+/// Velocidad máxima del jugador.
 pub const DRIFT_SPEED: f32 = 20.0;
-/// Factor de deriva: cuÃƒÆ’Ã‚Â¡nto del impulso se conserva al girar (0 = agarre total).
+/// Factor de deriva: cuánto del impulso se conserva al girar (0 = agarre total).
 pub const DRIFT_FACTOR: f32 = 0.92;
 /// Giro por segundo en radianes.
 pub const TURN_SPEED: f32 = 1.9;
@@ -51,7 +51,7 @@ impl Dimension for Dim08Plugin {
     }
 }
 
-/// Handles fuertes de la dimensiÃƒÆ’Ã‚Â³n: el contrato los suelta al salir.
+/// Handles fuertes de la dimensión: el contrato los suelta al salir.
 #[derive(Resource, Default)]
 pub struct Dim08Assets {
     pub racer_mesh: Option<Handle<Mesh>>,
@@ -67,7 +67,7 @@ pub struct Dim08Run {
     pub finished: bool,
 }
 
-/// Marcador del corredor del jugador en esta dimensiÃƒÆ’Ã‚Â³n.
+/// Marcador del corredor del jugador en esta dimensión.
 #[derive(Component, Debug, Default)]
 pub struct Dim08Player;
 
@@ -202,7 +202,7 @@ fn apply_drift(
     }
 }
 
-/// Termina la dimensiÃƒÆ’Ã‚Â³n cuando el jugador completa sus vueltas.
+/// Termina la dimensión cuando el jugador completa sus vueltas.
 fn dim08_check_finish(
     player: Query<&RaceProgress, With<Dim08Player>>,
     mut run: ResMut<Dim08Run>,
@@ -223,11 +223,11 @@ fn dim08_check_finish(
     }
 }
 
-/// Punto de entrada para la app y para las pruebas de la dimensiÃƒÆ’Ã‚Â³n aislada.
+/// Punto de entrada para la app y para las pruebas de la dimensión aislada.
 pub fn register(app: &mut App) {
     scar_core::dimension::add_dimension::<Dim08Plugin>(app);
     Dim08Plugin.build(app);
-    // La deriva se aÃƒÆ’Ã‚Â±ade despuÃƒÆ’Ã‚Â©s para que el kit tenga ya sus estados.
+    // La deriva se añade después para que el kit tenga ya sus estados.
     app.add_systems(
         FixedUpdate,
         apply_drift.run_if(in_state(CurrentDimension::Dim08)),

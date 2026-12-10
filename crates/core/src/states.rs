@@ -1,9 +1,9 @@
-//! Árbol de estados de la aplicaciÃ³n.
+//! Árbol de estados de la aplicación.
 //!
 //! ```text
 //! AppState (Boot -> Loading -> Menu -> InGame)
-//!   â””â”€ InGameState (Hub | Dimension)          [SubStates de AppState]
-//!        â””â”€ CurrentDimension (Dim01..Dim10)   [SubStates de InGameState::Dimension]
+//!   └─ InGameState (Hub | Dimension)          [SubStates de AppState]
+//!        └─ CurrentDimension (Dim01..Dim10)   [SubStates de InGameState::Dimension]
 //! ```
 //!
 //! Reglas verificadas contra Bevy 0.20.1 (ver tests de `scar_core`):

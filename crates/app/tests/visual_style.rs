@@ -2,13 +2,13 @@
 //!
 //! Lanza el binario `visual_capture` como subproceso (el bucle de eventos de
 //! winit necesita el hilo principal) y compara la captura contra una imagen de
-//! referencia versionada con tolerancia numÃ©rica.
+//! referencia versionada con tolerancia numérica.
 //!
-//! Por quÃ© no es exacto pÃxel a pÃxel: el rasterizado varÃa entre drivers, GPUs
-//! y versiones de wgpu, asÃ que se compara con tolerancia (diferencia media y
-//! porcentaje de pÃxeles distintos) en lugar de igualdad estricta.
+//! Por qué no es exacto píxel a píxel: el rasterizado varía entre drivers, GPUs
+//! y versiones de wgpu, asà que se compara con tolerancia (diferencia media y
+//! porcentaje de píxeles distintos) en lugar de igualdad estricta.
 //!
-//! Requiere GPU, por eso estÃ¡ `#[ignore]` por defecto:
+//! Requiere GPU, por eso está `#[ignore]` por defecto:
 //!
 //! ```text
 //! cargo test -p scar_app --test visual_style -- --ignored
@@ -34,9 +34,9 @@ fn actual_path() -> PathBuf {
 fn reference_path() -> PathBuf {
     workspace_root().join("docs/visual_references/style_scene.png")
 }
-/// Diferencia media mÃ¡xima admitida (0-255).
+/// Diferencia media máxima admitida (0-255).
 const MAX_MEAN_DIFF: f32 = 3.0;
-/// Porcentaje mÃ¡ximo de pÃxeles con diferencia > 8.
+/// Porcentaje máximo de píxeles con diferencia > 8.
 const MAX_CHANGED_PERCENT: f32 = 2.0;
 
 /// Ejecuta la captura en un proceso aparte.
@@ -95,6 +95,6 @@ fn style_scene_matches_reference() {
     );
     assert!(
         changed_percent <= MAX_CHANGED_PERCENT,
-        "pÃxeles cambiados {changed_percent:.2}% > {MAX_CHANGED_PERCENT}%"
+        "píxeles cambiados {changed_percent:.2}% > {MAX_CHANGED_PERCENT}%"
     );
 }

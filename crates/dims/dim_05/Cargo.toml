@@ -14,5 +14,5 @@ scar_kit_stealth = { workspace = true }
 
 [features]
 default = []
-# Compila la dimensiÃ³n aislada (binario de pruebas de la dimensiÃ³n).
+# Compila la dimensión aislada (binario de pruebas de la dimensión).
 standalone = []

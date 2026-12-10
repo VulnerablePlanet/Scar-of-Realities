@@ -1,11 +1,11 @@
 //! Kit reutilizable de combate: jugador, proyectiles y meteoros.
 //!
 //! Un kit no conoce dimensiones concretas: expone componentes y sistemas que
-//! cada dimensiÃƒÂ³n compone. Depende solo de `scar_core`.
+//! cada dimensión compone. Depende solo de `scar_core`.
 //!
 //! Reglas de rendimiento (presupuesto de frame):
 //! - Todas las queries van filtradas por marcador (`With<..>`), nunca sobre el mundo entero.
-//! - La fÃƒÂ­sica y el movimiento de cuerpos van en `FixedUpdate`; el input y el
+//! - La física y el movimiento de cuerpos van en `FixedUpdate`; el input y el
 //!   spawn/despawn, en `Update`.
 
 use bevy::prelude::*;
@@ -14,7 +14,7 @@ use scar_core::input::{PlayerAction, PlayerActions};
 use scar_core::messages::PlayerModifiers;
 use scar_core::states::{CurrentDimension, InGameState};
 
-/// Velocidad mÃƒÂ¡xima de la nave en unidades por segundo.
+/// Velocidad máxima de la nave en unidades por segundo.
 pub const SHIP_SPEED: f32 = 14.0;
 /// Velocidad con el Eco de impulso activo.
 pub const SHIP_BOOST_SPEED: f32 = 22.0;
@@ -22,7 +22,7 @@ pub const SHIP_BOOST_SPEED: f32 = 22.0;
 pub const METEOR_SPEED: f32 = 9.0;
 /// Velocidad de los proyectiles.
 pub const BULLET_SPEED: f32 = 60.0;
-/// Cadencia mÃƒÂ­nima entre disparos, en segundos.
+/// Cadencia mínima entre disparos, en segundos.
 pub const FIRE_COOLDOWN: f32 = 0.12;
 /// Vida del proyectil, en segundos.
 pub const BULLET_LIFETIME: f32 = 1.6;
@@ -49,7 +49,7 @@ pub struct Bullet;
 #[derive(Component, Debug, Default)]
 pub struct Velocity(pub Vec3);
 
-/// Temporizador de vida restante para entidades efÃƒÂ­meras.
+/// Temporizador de vida restante para entidades efímeras.
 #[derive(Component, Debug)]
 pub struct Lifetime(pub Timer);
 
@@ -69,7 +69,7 @@ impl Health {
         Self { current: max, max }
     }
 
-    /// Aplica daÃƒÂ±o; devuelve true si la entidad quedÃƒÂ³ sin salud.
+    /// Aplica daño; devuelve true si la entidad quedó sin salud.
     pub fn damage(&mut self, amount: i32) -> bool {
         self.current = (self.current - amount).max(0);
         self.current == 0
@@ -83,10 +83,10 @@ pub struct CombatScore {
     pub meteors_destroyed: u32,
 }
 
-/// Plugin del kit: componentes, recursos y sistemas genÃƒÂ©ricos.
+/// Plugin del kit: componentes, recursos y sistemas genéricos.
 ///
-/// Se registra con el estado de la dimensiÃƒÂ³n que lo usa: todos sus sistemas van
-/// filtrados por `in_state(state)`, asÃƒÂ­ que el kit nunca corre fuera de su dimensiÃƒÂ³n.
+/// Se registra con el estado de la dimensión que lo usa: todos sus sistemas van
+/// filtrados por `in_state(state)`, así que el kit nunca corre fuera de su dimensión.
 pub struct CombatKitPlugin {
     pub state: CurrentDimension,
 }
@@ -159,7 +159,7 @@ pub fn move_player(
     }
 }
 
-/// LÃƒÂ­mite de la arena en X, Y, Z.
+/// Límite de la arena en X, Y, Z.
 #[derive(Resource, Debug, Clone, Copy)]
 pub struct ArenaHalfExtent(pub Vec3);
 
@@ -169,7 +169,7 @@ impl Default for ArenaHalfExtent {
     }
 }
 
-/// Mantiene al jugador dentro de la arena (rebota en los lÃƒÂ­mites).
+/// Mantiene al jugador dentro de la arena (rebota en los límites).
 pub fn wrap_player_in_arena(
     arena: Res<ArenaHalfExtent>,
     mut query: Query<(&mut Transform, &mut Velocity), With<Player>>,
@@ -202,7 +202,7 @@ pub fn player_shoot(
     }
     cooldown.0.reset();
     let forward = transform.rotation * Vec3::Z;
-    // El kit crea la entidad lÃƒÂ³gica; la capa de arte le pone la malla.
+    // El kit crea la entidad lógica; la capa de arte le pone la malla.
     commands.spawn((
         Bullet,
         Transform::from_translation(transform.translation + forward * 1.2),
@@ -229,8 +229,8 @@ pub fn despawn_expired(mut commands: Commands, query: Query<(Entity, &Lifetime)>
     }
 }
 
-/// Elimina proyectiles y meteoros que se alejan de la arena (cinturÃƒÂ³n de
-/// seguridad ademÃƒÂ¡s del `Lifetime`).
+/// Elimina proyectiles y meteoros que se alejan de la arena (cinturón de
+/// seguridad además del `Lifetime`).
 #[expect(
     clippy::type_complexity,
     reason = "query filtrada por dos marcadores; un alias con lifetimes no es SystemParam"

@@ -1,12 +1,12 @@
-//! Contorno geomÃ©trico en pantalla (S1B-05) con prepass de profundidad y normales.
+//! Contorno geométrico en pantalla (S1B-05) con prepass de profundidad y normales.
 //!
 //! Lee las texturas del prepass y dibuja tinta donde hay discontinuidad de
 //! profundidad relativa o de normal, en una cruz de 4 vecinos. Se compone en un
-//! pase de postproceso propio, con `ViewTarget::post_process_write` (patrÃ³n del
+//! pase de postproceso propio, con `ViewTarget::post_process_write` (patrón del
 //! ejemplo oficial `custom_post_processing` de Bevy 0.20).
 //!
 //! Coste separado: el prepass (DepthPrepass/NormalPrepass) y el filtro. La
-//! comparaciÃ³n A/B con el contorno por material se hace en `style_spike`.
+//! comparación A/B con el contorno por material se hace en `style_spike`.
 
 use bevy::core_pipeline::prepass::{DepthPrepass, NormalPrepass, ViewPrepassTextures};
 use bevy::core_pipeline::schedule::Core3d;
@@ -42,7 +42,7 @@ pub struct OutlineSettings {
     pub depth_threshold: f32,
     /// Diferencia de normal (1 - dot) que se considera borde.
     pub normal_threshold: f32,
-    /// Grosor del muestreo en pÃxeles.
+    /// Grosor del muestreo en píxeles.
     pub thickness: f32,
 }
 
@@ -64,7 +64,7 @@ impl OutlineSettings {
     }
 }
 
-/// Plugin del contorno geomÃ©trico.
+/// Plugin del contorno geométrico.
 pub struct ScreenOutlinePlugin;
 
 impl Plugin for ScreenOutlinePlugin {
@@ -254,7 +254,7 @@ fn outline_pass(
     render_pass.draw(0..3, 0..1);
 }
 
-/// AÃ±ade el prepass necesario a una cÃ¡mara y activa el contorno.
+/// Añade el prepass necesario a una cámara y activa el contorno.
 pub fn enable_outline_on_camera(
     commands: &mut Commands,
     camera: Entity,

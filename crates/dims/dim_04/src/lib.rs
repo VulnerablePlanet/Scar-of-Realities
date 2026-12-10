@@ -1,6 +1,6 @@
-//! DimensiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n 04: carrera contra IAs (vertical slice de Fase 2).
+//! Dimensión 04: carrera contra IAs (vertical slice de Fase 2).
 //!
-//! Contrato de dimensiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n (ver `scar_core::dimension`):
+//! Contrato de dimensión (ver `scar_core::dimension`):
 //! - sistemas filtrados por `in_state(CurrentDimension::Dim04)`,
 //! - assets en `OnEnter` dentro de `DimensionLifecycle::Load`,
 //! - entidades con `DespawnOnExit(InGameState::Dimension)`,
@@ -8,10 +8,10 @@
 //!
 //! Render del vertical slice:
 //! - todos los materiales usan `StyleMaterial` (`scar_art_style`), nunca `StandardMaterial` suelto,
-//! - pista en anillo compuesta por segmentos instanciados que comparten un ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Âºnico `Handle<Mesh>`
-//!   y `Handle<StyleMaterial>` (batching automÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡tico + frustum culling),
+//! - pista en anillo compuesta por segmentos instanciados que comparten un único `Handle<Mesh>`
+//!   y `Handle<StyleMaterial>` (batching automático + frustum culling),
 //! - monolitos procedurales con `LOD0` y `LOD1` mediante `VisibilityRange`,
-//! - cÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡mara con `Msaa::Off` y contorno de pantalla (`OutlineSettings`) en perfiles Medio/Alto.
+//! - cámara con `Msaa::Off` y contorno de pantalla (`OutlineSettings`) en perfiles Medio/Alto.
 
 use bevy::camera::visibility::VisibilityRange;
 use bevy::prelude::*;
@@ -39,11 +39,11 @@ pub const DASH_BOOST_MULTIPLIER: f32 = 1.35;
 pub const SLOW_TIME_AI_FACTOR: f32 = 0.90;
 /// Velocidad de giro del jugador en radianes por segundo.
 pub const TURN_SPEED: f32 = 2.2;
-/// NÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Âºmero de corredores IA.
+/// Número de corredores IA.
 pub const AI_COUNT: usize = 3;
-/// NÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Âºmero de segmentos instanciados de la pista.
+/// Número de segmentos instanciados de la pista.
 pub const TRACK_SEGMENTS: usize = 32;
-/// NÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Âºmero de monolitos surrealistas alrededor del circuito.
+/// Número de monolitos surrealistas alrededor del circuito.
 pub const SURREAL_LANDMARKS: usize = 16;
 
 pub struct Dim04Plugin;
@@ -78,7 +78,7 @@ impl Dimension for Dim04Plugin {
     }
 }
 
-/// Handles fuertes de la dimensiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n: el contrato los suelta al salir.
+/// Handles fuertes de la dimensión: el contrato los suelta al salir.
 #[derive(Resource, Default)]
 pub struct Dim04Assets {
     pub brush_texture: Option<Handle<Image>>,
@@ -110,7 +110,7 @@ pub struct PlayerRacer;
 #[derive(Component, Debug, Default)]
 pub struct Dim04HudText;
 
-/// Marcador de la cÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡mara de la dimensiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n.
+/// Marcador de la cámara de la dimensión.
 #[derive(Component, Debug, Default)]
 pub struct Dim04Camera;
 
@@ -254,7 +254,7 @@ fn spawn_dim04(
         DespawnOnExit(InGameState::Dimension),
     ));
 
-    // CÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡mara dedicada con MSAA off para compatibilidad con prepass de contornos (S1B-05).
+    // Cámara dedicada con MSAA off para compatibilidad con prepass de contornos (S1B-05).
     let start_pos = checkpoint_position(0) + Vec3::new(0.0, 0.0, -2.0);
     let camera_entity = commands
         .spawn((
@@ -411,7 +411,7 @@ fn player_steer(
     }
 }
 
-/// CÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡mara tercera persona detrÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡s del jugador.
+/// Cámara tercera persona detrás del jugador.
 fn follow_player_camera(
     player: Query<&Transform, With<PlayerRacer>>,
     mut camera: Query<&mut Transform, (With<Dim04Camera>, Without<PlayerRacer>)>,
@@ -428,7 +428,7 @@ fn follow_player_camera(
     camera_transform.look_at(player_transform.translation + forward * 4.0, Vec3::Y);
 }
 
-/// Sincroniza el progreso del jugador con la IA para calcular la posiciÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n.
+/// Sincroniza el progreso del jugador con la IA para calcular la posición.
 fn position_racers(
     mut players: Query<&mut RaceProgress, With<PlayerRacer>>,
     ai: Query<&RaceProgress, (With<AiRacer>, Without<PlayerRacer>)>,
@@ -478,12 +478,12 @@ fn dim04_update_hud(
         .unwrap_or((1, 0));
     **text = if run.finished {
         format!(
-            "Â¡Meta! Puesto {} Â· Tiempo {:.1} s",
+            "¡Meta! Puesto {} · Tiempo {:.1} s",
             run.player_place, run.elapsed
         )
     } else {
         format!(
-            "Vuelta {}/{} Â· Tiempo {:.1} s Â· Puesto {}",
+            "Vuelta {}/{} · Tiempo {:.1} s · Puesto {}",
             lap.min(scar_kit_racing::LAPS_TO_FINISH),
             scar_kit_racing::LAPS_TO_FINISH,
             run.elapsed,
@@ -492,7 +492,7 @@ fn dim04_update_hud(
     };
 }
 
-/// Punto de entrada para la app y para las pruebas de la dimensiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n aislada.
+/// Punto de entrada para la app y para las pruebas de la dimensión aislada.
 pub fn register(app: &mut App) {
     scar_core::dimension::add_dimension::<Dim04Plugin>(app);
     Dim04Plugin.build(app);

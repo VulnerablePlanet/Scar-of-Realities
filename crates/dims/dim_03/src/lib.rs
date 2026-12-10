@@ -1,6 +1,6 @@
-//! Dimension 03: plataformas con fÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šsica (kit de plataformas).
+//! Dimension 03: plataformas con física (kit de plataformas).
 //!
-//! Contrato de dimensiÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n (ver `scar_core::dimension`):
+//! Contrato de dimensión (ver `scar_core::dimension`):
 //! - sistemas filtrados por `in_state(CurrentDimension::Dim03)`,
 //! - assets en `OnEnter` dentro de `DimensionLifecycle::Load`,
 //! - entidades con `DespawnOnExit(InGameState::Dimension)`,
@@ -17,9 +17,9 @@ use scar_kit_platforming::{
 };
 use scar_kit_scenery::{SceneryMaterials, place_module, room_module, spawn_module};
 
-/// PosiciÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n de inicio del jugador.
+/// Posición de inicio del jugador.
 pub const START: Vec3 = Vec3::new(0.0, 6.0, 0.0);
-/// ExtensiÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n del plano de suelo.
+/// Extensión del plano de suelo.
 pub const GROUND_HALF: Vec3 = Vec3::new(12.0, 0.5, 4.0);
 /// Altura a la que se coloca la meta.
 pub const GOAL_HEIGHT: f32 = 5.0;
@@ -71,7 +71,7 @@ impl Dimension for Dim03Plugin {
     }
 }
 
-/// Handles fuertes de la dimensiÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n: el contrato los suelta al salir.
+/// Handles fuertes de la dimensión: el contrato los suelta al salir.
 #[derive(Resource, Default)]
 pub struct Dim03Assets {
     pub player_mesh: Option<Handle<Mesh>>,
@@ -182,7 +182,7 @@ fn spawn_dim03(
         ));
     }
 
-    // Meta encima de la ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Âºltima plataforma.
+    // Meta encima de la última plataforma.
     if let (Some(goal_mesh), Some(goal_material)) =
         (assets.goal_mesh.clone(), assets.goal_material.clone())
     {
@@ -280,7 +280,7 @@ fn dim03_fall_reset(
     }
 }
 
-/// Completa la dimensiÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n al alcanzar la meta.
+/// Completa la dimensión al alcanzar la meta.
 fn dim03_reach_goal(
     player: Query<&Transform, With<PlatformPlayer>>,
     goal: Query<&Transform, With<Goal>>,
@@ -323,7 +323,7 @@ fn dim03_jump_sfx(
     }
 }
 
-/// Punto de entrada para la app y para las pruebas de la dimensiÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n aislada.
+/// Punto de entrada para la app y para las pruebas de la dimensión aislada.
 pub fn register(app: &mut App) {
     scar_core::dimension::add_dimension::<Dim03Plugin>(app);
     Dim03Plugin.build(app);

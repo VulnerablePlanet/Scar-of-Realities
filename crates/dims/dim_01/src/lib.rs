@@ -1,10 +1,10 @@
-//! DimensiÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n 01: shooter en arena (kit de combate).
+//! Dimensión 01: shooter en arena (kit de combate).
 //!
-//! Contrato de dimensiÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n (ver `scar_core::dimension`):
+//! Contrato de dimensión (ver `scar_core::dimension`):
 //! - los sistemas van filtrados por `in_state(CurrentDimension::Dim01)`,
 //! - los assets se cargan en `OnEnter` dentro de `DimensionLifecycle::Load`,
 //! - las entidades se marcan con `DespawnOnExit(InGameState::Dimension)`,
-//! - al completar la dimensiÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n se emite `DimensionCompleted` y el Hub decide.
+//! - al completar la dimensión se emite `DimensionCompleted` y el Hub decide.
 
 use bevy::prelude::*;
 use scar_core::dimension::{Dimension, DimensionLifecycle};
@@ -26,11 +26,11 @@ pub const INTRO_DIALOGUE_ID: &str = "dim01_intro";
 /// Nombre del archivo RON del diálogo de introducción.
 pub const INTRO_DIALOGUE_FILE: &str = "dim01_intro.ron";
 
-/// Meteoros que hay que destruir para completar la dimensiÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n.
+/// Meteoros que hay que destruir para completar la dimensión.
 pub const TARGET_KILLS: u32 = 10;
 /// Tiempo entre spawns de meteoros.
 pub const SPAWN_INTERVAL: f32 = 0.9;
-/// Tiempo mÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ximo de la dimensiÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n (si expira, se completa igual en el prototipo).
+/// Tiempo máximo de la dimensión (si expira, se completa igual en el prototipo).
 pub const TIME_LIMIT: f32 = 120.0;
 
 pub struct Dim01Plugin;
@@ -64,7 +64,7 @@ impl Dimension for Dim01Plugin {
     }
 }
 
-/// Handles fuertes de la dimensiÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n: el contrato los suelta al salir.
+/// Handles fuertes de la dimensión: el contrato los suelta al salir.
 #[derive(Resource, Default)]
 pub struct Dim01Assets {
     pub meteor_mesh: Option<Handle<Mesh>>,
@@ -223,7 +223,7 @@ fn dim01_spawn_meteors(
         return;
     }
     run.spawn_timer = SPAWN_INTERVAL;
-    // PosiciÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n determinista a partir del tiempo: repetible para tests y depuraciÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n.
+    // Posición determinista a partir del tiempo: repetible para tests y depuración.
     let angle = run.elapsed * 1.7;
     let spawn = Vec3::new(angle.cos() * 18.0, (angle * 0.7).sin() * 6.0, -16.0);
     let (Some(mesh), Some(material)) = (assets.meteor_mesh.clone(), assets.meteor_material.clone())
@@ -243,7 +243,7 @@ fn dim01_spawn_meteors(
 
 #[expect(
     clippy::type_complexity,
-    reason = "query de colisiÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n con filtros With/Without; un alias con lifetimes no es SystemParam"
+    reason = "query de colisión con filtros With/Without; un alias con lifetimes no es SystemParam"
 )]
 fn dim01_bullet_hits(
     mut commands: Commands,
@@ -310,7 +310,7 @@ fn dim01_check_completion(
         return;
     }
     if score.meteors_destroyed >= TARGET_KILLS || run.elapsed >= TIME_LIMIT {
-        // Sin esto se emitirÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€ša un mensaje por frame hasta salir de la dimensiÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n.
+        // Sin esto se emitiría un mensaje por frame hasta salir de la dimensión.
         run.into_inner().finished = true;
         writer.write(DimensionCompleted {
             dimension: CurrentDimension::Dim01,
@@ -319,7 +319,7 @@ fn dim01_check_completion(
     }
 }
 
-/// Punto de entrada para la app y para las pruebas de la dimensiÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n aislada.
+/// Punto de entrada para la app y para las pruebas de la dimensión aislada.
 pub fn register(app: &mut App) {
     scar_core::dimension::add_dimension::<Dim01Plugin>(app);
     Dim01Plugin.build(app);
@@ -425,7 +425,7 @@ mod tests {
             .count();
         assert_eq!(
             roots, 0,
-            "la raÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šz de la dimensiÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n debe despawnearse"
+            "la raíz de la dimensión debe despawnearse"
         );
     }
 
@@ -448,7 +448,7 @@ mod tests {
         app.update();
         let score = app.world().resource::<CombatScore>();
         assert_eq!(score.meteors_destroyed, 1);
-        // La dimensiÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n genera meteoros nuevos, asÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€š que se comprueba la entidad concreta.
+        // La dimensión genera meteoros nuevos, asàque se comprueba la entidad concreta.
         assert!(
             app.world().get_entity(meteor).is_err(),
             "el meteoro golpeado debe despawnearse"
