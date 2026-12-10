@@ -54,6 +54,9 @@ fn headless_scar_app(save_dir: PathBuf) -> App {
         .init_resource::<ButtonInput<KeyCode>>()
         // Assets que en la app real aporta el render/plugin de assets.
         .add_plugins(AssetPlugin::default())
+        // El Hub carga una escena GLB: el tipo de asset WorldAsset debe existir
+        // (en la app real viene en DefaultPlugins).
+        .add_plugins(bevy::world_serialization::WorldSerializationPlugin)
         .init_asset::<Mesh>()
         .init_asset::<StandardMaterial>()
         .init_asset::<Image>()

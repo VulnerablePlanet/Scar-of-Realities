@@ -11,6 +11,7 @@
 //! dimensiones del anillo anterior. Ningún Eco es requisito para avanzar: los
 //! Ecos amplifican, solo las dimensiones completadas desbloquean anillos.
 
+use bevy::gltf::GltfAssetLabel;
 use bevy::prelude::*;
 use scar_core::input::{PlayerAction, PlayerActions};
 use scar_core::messages::{DimensionCompleted, DockPrompt, EchoId, PlayerModifiers};
@@ -29,6 +30,10 @@ pub const HUB_SPEED: f32 = 18.0;
 pub const CAMERA_OFFSET: Vec3 = Vec3::new(0.0, 14.0, 28.0);
 /// Rigidez del seguimiento de cámara (más alto, más pegada).
 pub const CAMERA_STIFFNESS: f32 = 6.0;
+/// Altura del cristal del Eco en el Hub.
+pub const CRYSTAL_HEIGHT: f32 = 6.0;
+/// Velocidad de giro del cristal (radianes por segundo).
+pub const CRYSTAL_SPIN: f32 = 0.8;
 
 /// Avance del seguimiento de cámara con amortiguación independiente del frame.
 ///
@@ -162,6 +167,10 @@ pub struct HubShip;
 #[derive(Component, Debug, Default)]
 pub struct HubCamera;
 
+/// Cristal del Eco que flota en el centro del Hub.
+#[derive(Component, Debug, Default)]
+pub struct EcoCrystal;
+
 pub struct HubPlugin;
 
 impl Plugin for HubPlugin {
@@ -181,6 +190,7 @@ impl Plugin for HubPlugin {
                     hub_flight,
                     hub_clamp_position,
                     hub_camera_follow,
+                    hub_spin_crystal,
                     hub_update_dock_target,
                     hub_enter_dimension,
                 )
@@ -199,6 +209,10 @@ impl Plugin for HubPlugin {
     }
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "sistema Bevy: cada parametro es un recurso distinto"
+)]
 fn spawn_hub(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -207,6 +221,11 @@ fn spawn_hub(
     mut progress: ResMut<CompletedDimensions>,
     // Opcional: el Hub funciona sin el plugin de guardado (tests aislados).
     current: Option<Res<scar_save::CurrentSave>>,
+    // Opcional: sin AssetServer (tests mínimos) no se carga el cristal.
+    asset_server: Option<Res<AssetServer>>,
+    // Opcional: `load` panickea si el tipo de asset no está inicializado, así que
+    // solo se carga la escena cuando existe `Assets<WorldAsset>`.
+    scene_assets: Option<Res<Assets<bevy::world_serialization::WorldAsset>>>,
 ) {
     // Arte: textura pictórica del proyecto como base (se tiñe con `base_color`).
     // Si no hay Assets<Image> (tests mínimos), se cae al color plano.
@@ -298,6 +317,26 @@ fn spawn_hub(
             Transform::from_translation(position),
             DespawnOnExit(InGameState::Hub),
         ));
+    }
+
+    // Cristal del Eco en el centro: modelo GLB generado con Sculta.
+    if let (Some(asset_server), Some(_)) = (asset_server.as_deref(), scene_assets.as_deref()) {
+        commands.spawn((
+            Name::new("hub_eco_crystal"),
+            EcoCrystal,
+            WorldAssetRoot(
+                asset_server.load(GltfAssetLabel::Scene(0).from_asset("models/eco_crystal.glb")),
+            ),
+            Transform::from_xyz(0.0, CRYSTAL_HEIGHT, 0.0),
+            DespawnOnExit(InGameState::Hub),
+        ));
+    }
+}
+
+/// Gira el cristal del Eco despacio para que se sienta vivo.
+fn hub_spin_crystal(time: Res<Time>, mut crystals: Query<&mut Transform, With<EcoCrystal>>) {
+    for mut transform in &mut crystals {
+        transform.rotate_y(CRYSTAL_SPIN * time.delta_secs());
     }
 }
 
