@@ -5298,7 +5298,6 @@ dependencies = [
  "scar_core",
  "scar_kit_animation",
  "scar_kit_platforming",
- "scar_kit_scenery",
 ]
 
 [[package]]

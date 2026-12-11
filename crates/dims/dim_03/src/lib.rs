@@ -6,6 +6,7 @@
 //! - entidades con `DespawnOnExit(InGameState::Dimension)`,
 //! - al completar se emite `DimensionCompleted` una sola vez.
 
+use bevy::gltf::GltfAssetLabel;
 use bevy::prelude::*;
 use scar_core::dimension::{Dimension, DimensionLifecycle};
 use scar_core::messages::DimensionCompleted;
@@ -15,7 +16,6 @@ use scar_kit_animation::{AnimInput, AnimationKitPlugin, CharacterAnimator};
 use scar_kit_platforming::{
     Goal, JumpState, Platform, PlatformPlayer, PlatformVelocity, PlatformingKitPlugin,
 };
-use scar_kit_scenery::{SceneryMaterials, place_module, room_module, spawn_module};
 
 /// Posición de inicio del jugador.
 pub const START: Vec3 = Vec3::new(0.0, 6.0, 0.0);
@@ -42,18 +42,10 @@ impl Dimension for Dim03Plugin {
             app,
             AnimationKitPlugin::for_dimension(CurrentDimension::Dim03),
         );
-        add_shared_plugin(
-            app,
-            scar_kit_scenery::SceneryKitPlugin::for_dimension(CurrentDimension::Dim03),
-        );
         app.init_resource::<Dim03Run>()
             .add_systems(
                 OnEnter(CurrentDimension::Dim03),
                 spawn_dim03.in_set(DimensionLifecycle::Load),
-            )
-            .add_systems(
-                OnExit(InGameState::Dimension),
-                dim03_clear_scenery_materials,
             )
             .add_systems(
                 Update,
@@ -96,7 +88,9 @@ fn spawn_dim03(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: Option<ResMut<Assets<Image>>>,
     mut assets: ResMut<Dim03Assets>,
-    mut scenery: ResMut<SceneryMaterials>,
+    asset_server: Option<Res<AssetServer>>,
+    // `load` de una escena panickea si el tipo de asset no existe: se comprueba.
+    scene_assets: Option<Res<Assets<bevy::world_serialization::WorldAsset>>>,
 ) {
     commands.insert_resource(Dim03Run::default());
     // Arte: textura pictórica del proyecto (opcional si no hay Assets<Image>).
@@ -227,29 +221,17 @@ fn spawn_dim03(
         DespawnOnExit(InGameState::Dimension),
     ));
 
-    // Escenario modular decorativo detrás de la zona jugable.
-    let cube = meshes.add(Cuboid::default());
-    let placed = place_module(&room_module(), Vec3::new(0.0, 0.0, -8.0), 0.0);
-    let spawned = spawn_module(
-        &mut commands,
-        &placed,
-        &cube,
-        &mut scenery,
-        &mut materials,
-        painterly.clone(),
-    );
-    // Las piezas deben morir al salir de la dimensión: sin esto se acumulaban
-    // en cada ciclo entrar/salir.
-    for entity in spawned {
-        commands
-            .entity(entity)
-            .insert(DespawnOnExit(InGameState::Dimension));
+    // Escenario modular modelado con Sculta (solo si se pueden cargar escenas).
+    if let (Some(asset_server), Some(_)) = (asset_server.as_deref(), scene_assets.as_deref()) {
+        commands.spawn((
+            Name::new("dim_03_room"),
+            WorldAssetRoot(
+                asset_server.load(GltfAssetLabel::Scene(0).from_asset("models/room_kit.glb")),
+            ),
+            Transform::from_xyz(0.0, 0.0, -8.0),
+            DespawnOnExit(InGameState::Dimension),
+        ));
     }
-}
-
-/// Libera los materiales del escenario al salir (si no, retienen sus handles).
-fn dim03_clear_scenery_materials(mut scenery: ResMut<SceneryMaterials>) {
-    scenery.handles.clear();
 }
 
 /// Alimenta la animación del hijo visual con el estado del jugador.
@@ -347,6 +329,7 @@ mod tests {
             .add_message::<DimensionCompleted>()
             .add_message::<scar_audio::SfxRequest>()
             .add_plugins(AssetPlugin::default())
+            .add_plugins(bevy::world_serialization::WorldSerializationPlugin)
             .init_asset::<Mesh>()
             .init_asset::<StandardMaterial>()
             .init_state::<AppState>()
@@ -468,24 +451,15 @@ mod tests {
     }
 
     #[test]
-    fn scenery_module_is_placed() {
+    fn scenery_scene_is_spawned() {
         let mut app = headless_app();
-        let before = app
-            .world_mut()
-            .query_filtered::<Entity, With<Mesh3d>>()
-            .iter(app.world())
-            .count();
         enter_dim03(&mut app);
-        let after = app
+        let rooms = app
             .world_mut()
-            .query_filtered::<Entity, With<Mesh3d>>()
+            .query_filtered::<Entity, With<WorldAssetRoot>>()
             .iter(app.world())
             .count();
-        let pieces = room_module().pieces.len();
-        assert!(
-            after >= before + pieces,
-            "faltan piezas del módulo: antes {before}, después {after}, piezas {pieces}"
-        );
+        assert_eq!(rooms, 1, "la sala modular se carga como escena");
     }
 
     #[test]

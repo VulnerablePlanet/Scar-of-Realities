@@ -7,7 +7,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-bevy = { workspace = true, features = ["bevy_state", "bevy_asset", "bevy_image", "bevy_pbr", "bevy_render", "bevy_ui", "bevy_text", "keyboard"] }
+bevy = { workspace = true, features = ["bevy_state", "bevy_asset", "bevy_image", "bevy_pbr", "bevy_render", "bevy_ui", "bevy_text", "bevy_gltf", "keyboard"] }
 scar_core = { workspace = true }
 scar_art_style = { workspace = true }
 scar_audio = { workspace = true }

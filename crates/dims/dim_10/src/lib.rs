@@ -13,6 +13,7 @@
 //! plataforma temporal. El Eco Shield amortigua una caída (te recoloca sin
 //! contar como fallo).
 
+use bevy::gltf::GltfAssetLabel;
 use bevy::prelude::*;
 use scar_core::dimension::{Dimension, DimensionLifecycle};
 use scar_core::messages::{DimensionCompleted, PlayerModifiers};
@@ -125,6 +126,9 @@ fn spawn_dim10(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: Option<ResMut<Assets<Image>>>,
     mut assets: ResMut<Dim10Assets>,
+    asset_server: Option<Res<AssetServer>>,
+    // `load` de una escena panickea si el tipo de asset no existe: se comprueba.
+    scene_assets: Option<Res<Assets<bevy::world_serialization::WorldAsset>>>,
 ) {
     commands.insert_resource(Dim10Run::default());
     // Arte: textura pictórica del proyecto (opcional si no hay Assets<Image>).
@@ -263,21 +267,43 @@ fn spawn_dim10(
         }
     }
 
-    if let (Some(orb_mesh), Some(orb_material)) =
-        (assets.orb_mesh.clone(), assets.orb_material.clone())
-    {
-        for index in 0..TOTAL_ORBS {
-            let position = Vec3::new(
-                (index as f32 - 1.0) * 5.0,
-                2.9 + index as f32 * 1.5,
-                4.0 + index as f32 * 2.0,
-            );
-            commands.spawn((
+    // Visual de los orbes: modelo GLB de Sculta si se puede cargar, si no esfera.
+    let orb_scene = match (asset_server.as_deref(), scene_assets.as_deref()) {
+        (Some(server), Some(_)) => Some(WorldAssetRoot(
+            server.load(GltfAssetLabel::Scene(0).from_asset("models/pickup_orb.glb")),
+        )),
+        _ => None,
+    };
+    for index in 0..TOTAL_ORBS {
+        let position = Vec3::new(
+            (index as f32 - 1.0) * 5.0,
+            2.9 + index as f32 * 1.5,
+            4.0 + index as f32 * 2.0,
+        );
+        let orb = commands
+            .spawn((
                 Name::new(format!("dim_10_orb_{index}")),
                 TimeOrb,
-                Mesh3d(orb_mesh.clone()),
-                MeshMaterial3d(orb_material.clone()),
                 Transform::from_translation(position),
+                DespawnOnExit(InGameState::Dimension),
+            ))
+            .id();
+        if let Some(scene) = orb_scene.clone() {
+            commands.spawn((
+                Name::new(format!("dim_10_orb_visual_{index}")),
+                ChildOf(orb),
+                scene,
+                Transform::default(),
+                DespawnOnExit(InGameState::Dimension),
+            ));
+        } else if let (Some(orb_mesh), Some(orb_material)) =
+            (assets.orb_mesh.clone(), assets.orb_material.clone())
+        {
+            commands.spawn((
+                ChildOf(orb),
+                Mesh3d(orb_mesh),
+                MeshMaterial3d(orb_material),
+                Transform::default(),
                 DespawnOnExit(InGameState::Dimension),
             ));
         }
