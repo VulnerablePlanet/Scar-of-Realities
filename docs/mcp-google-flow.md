@@ -89,6 +89,12 @@ está desactualizado. No se generó ningún vídeo ni se gastó ningún crédito
 Para generar hace falta una cuenta de Flow con créditos reales suficientes (o
 recargar); no se intenta eludir la comprobación de créditos de Flow.
 
+**Las imágenes sí funcionan**: Nano Banana 3 cuesta 0 créditos. El usuario
+generó una imagen del personaje en otro proyecto de Flow ("Dec 29 - 13:36") y
+se guardó como `AI_References/Characters/Player/identity/
+Player_reference_sprint_flow.jpg` (2720×1530). Es un still, no un vídeo: el
+límite de créditos solo afecta a las generaciones de vídeo.
+
 ### Parche local de flow-mcp
 
 La versión 0.4.6 buscaba el saldo en un enlace `Google Flow credits` y el plan

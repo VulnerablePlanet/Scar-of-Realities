@@ -59,6 +59,12 @@ cargados, hash del vídeo y la referencia de identidad usada.
   60 créditos y el presupuesto total se pasa con `--budget`.
 - Los dos intentos fallidos quedaron registrados en
   `locomotion/walk_v*.failed.json` y `_runs/` (sin vídeos y sin gasto).
+- **Imagen generada por el usuario**: sí consiguió generar una imagen en Flow
+  (proyecto "Dec 29 - 13:36"), en `images/Character_performing_sprint_and_…_
+  68164111.jpg`. Es un *still* de Nano Banana 3, que cuesta **0 créditos**; por
+  eso funciona con 2 créditos reales. Copiada como referencia de identidad a
+  `identity/Player_reference_sprint_flow.jpg` (2720×1530) con su `.json` de
+  metadatos. El bloqueo es exclusivamente el vídeo (50 créditos por clip).
 
 ## Uso
 
