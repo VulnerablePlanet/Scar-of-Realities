@@ -1,0 +1,424 @@
+#!/usr/bin/env node
+// Orquestador de la biblioteca de referencias de movimiento (Google Flow vía flow-mcp).
+//
+// Uso:
+//   node tools/flow_references/flow_references.mjs status
+//   node tools/flow_references/flow_references.mjs plan [--variations first|all] [--resolution 360p|720p]
+//   node tools/flow_references/flow_references.mjs generate --identity <imagen> --authorize --budget <creditos>
+//        [--variations first|all] [--resolution 360p|720p] [--duration 8] [--max-credits 10]
+//        [--only walk,run] [--allow-duplicate]
+//
+// Seguridad: NO gasta créditos salvo con --authorize, comprueba créditos y proyecto abiertos antes de
+// generar, limita el gasto por escena (max_credits) y por ejecución (--budget), descarga/organiza por
+// acción y nunca sobrescribe un archivo existente.
+import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { constants as fsConstants, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = resolve(HERE, "..", "..");
+
+// Mismas variables que usa el servidor registrado en el perfil de Deep Harness.
+const FLOW_HOME = process.env.FLOW_MCP_HOME ?? "F:\\tools\\flow-mcp-home";
+const FLOW_OUTPUT = process.env.FLOW_MCP_OUTPUT ?? "F:\\tools\\flow-mcp-out";
+const SERVER_ENTRY = process.env.FLOW_MCP_ENTRY ?? "F:\\tools\\flow-mcp\\dist\\index.js";
+
+const argv = process.argv.slice(2);
+const command = argv[0] ?? "status";
+
+function option(name, fallback = undefined) {
+  const index = argv.indexOf(`--${name}`);
+  if (index < 0) return fallback;
+  const value = argv[index + 1];
+  return value !== undefined && !value.startsWith("--") ? value : true;
+}
+function flag(name) {
+  return argv.includes(`--${name}`);
+}
+
+const character = String(option("character", "Player"));
+const DEST_ROOT = join(REPO_ROOT, "AI_References", "Characters", character);
+const LIBRARY_PATH = join(DEST_ROOT, "prompt_library.json");
+const library = JSON.parse(readFileSync(LIBRARY_PATH, "utf8"));
+const defaults = library.defaults;
+
+const resolution = String(option("resolution", defaults.resolution));
+const duration = Number(option("duration", defaults.duration));
+const maxCredits = Number(option("max-credits", defaults.max_credits));
+const variantsMode = String(option("variations", "first"));
+const only = option("only", undefined);
+const onlySet = typeof only === "string" ? new Set(only.split(",").map((s) => s.trim()).filter(Boolean)) : null;
+
+function sha256(text) {
+  return createHash("sha256").update(text).digest("hex");
+}
+function fileSha256(path) {
+  return createHash("sha256").update(readFileSync(path)).digest("hex");
+}
+function timestamp() {
+  return new Date().toISOString();
+}
+
+// Créditos de Omni 1.2 Flash: 360p = 1/s y 720p = 3/s hasta 10 s; después el doble por segundo.
+function estimateCredits(seconds, res) {
+  const base = res === "720p" ? 3 : 1;
+  const first = Math.min(seconds, 10);
+  const extra = Math.max(0, seconds - 10);
+  return first * base + extra * base * 2;
+}
+
+function selectedActions() {
+  return library.actions.filter((action) => !onlySet || onlySet.has(action.action));
+}
+
+function selectedScenes() {
+  const scenes = [];
+  for (const action of selectedActions()) {
+    const variations = variantsMode === "all" ? action.variations : action.variations.slice(0, 1);
+    for (const variation of variations) {
+      scenes.push({ action, variation });
+    }
+  }
+  return scenes;
+}
+
+// Nombre libre dentro de la carpeta de la acción; nunca pisa un archivo existente.
+function freePath(dir, baseName, extension) {
+  let candidate = join(dir, `${baseName}${extension}`);
+  let n = 2;
+  while (existsSync(candidate)) {
+    candidate = join(dir, `${baseName}-${n}${extension}`);
+    n += 1;
+  }
+  return candidate;
+}
+
+class FlowClient {
+  constructor() {
+    this.nextId = 1;
+    this.pending = new Map();
+    this.buffer = "";
+    this.stderr = "";
+    this.child = spawn(process.execPath, [SERVER_ENTRY], {
+      env: { ...process.env, FLOW_MCP_HOME: FLOW_HOME, FLOW_MCP_OUTPUT: FLOW_OUTPUT },
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    this.child.stdout.on("data", (chunk) => this.onData(chunk));
+    this.child.stderr.on("data", (chunk) => {
+      this.stderr += chunk.toString("utf8");
+    });
+  }
+  onData(chunk) {
+    this.buffer += chunk.toString("utf8");
+    let index;
+    while ((index = this.buffer.indexOf("\n")) >= 0) {
+      const line = this.buffer.slice(0, index).trim();
+      this.buffer = this.buffer.slice(index + 1);
+      if (!line) continue;
+      let message;
+      try {
+        message = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      if (message.id !== undefined && this.pending.has(message.id)) {
+        this.pending.get(message.id)(message);
+        this.pending.delete(message.id);
+      }
+    }
+  }
+  request(method, params, timeoutMs = 180000) {
+    const id = this.nextId++;
+    return new Promise((resolveRequest, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error(`Tiempo de espera agotado en ${method}`));
+      }, timeoutMs);
+      this.pending.set(id, (message) => {
+        clearTimeout(timer);
+        if (message.error) reject(new Error(`${message.error.message ?? JSON.stringify(message.error)}`));
+        else resolveRequest(message.result);
+      });
+      this.child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
+    });
+  }
+  async start() {
+    await this.request("initialize", {
+      protocolVersion: "2025-06-18",
+      capabilities: {},
+      clientInfo: { name: "scar-flow-references", version: "1.0.0" },
+    });
+    this.child.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n");
+  }
+  async tool(name, args) {
+    const result = await this.request("tools/call", { name, arguments: args });
+    const text = result?.content?.map((c) => c.text ?? "").join("\n") ?? "";
+    if (result?.isError) throw new Error(`${name}: ${text}`);
+    return { data: JSON.parse(text), raw: result };
+  }
+  close() {
+    this.child.kill();
+  }
+}
+
+function printStatus(status) {
+  console.log(`URL: ${status.flow?.url}`);
+  console.log(`signedIn (heurística de flow-mcp): ${status.flow?.signedIn}`);
+  console.log(`inProject: ${status.flow?.inProject}`);
+  if (status.flow?.plan) console.log(`plan: ${status.flow.plan}`);
+  if (status.flow?.credits_remaining !== undefined) console.log(`credits_remaining: ${status.flow.credits_remaining}`);
+  if (status.flow?.hint) console.log(`hint: ${status.flow.hint}`);
+  if (status.flow?.composer) console.log(`composer: ${status.flow.composer}`);
+  if (status.pacing) console.log(`pacing: ${status.pacing}`);
+  console.log(`output_root: ${status.output_root}`);
+  if (status.jobs?.length) {
+    console.log(`jobs en cola: ${status.jobs.length}`);
+    for (const job of status.jobs) console.log(`  - ${job.id} ${job.status} ${job.scene ?? ""}`);
+  }
+}
+
+function printPlan(scenes) {
+  console.log(`Personaje: ${character}`);
+  console.log(`Modelo: ${defaults.model} | ${resolution} | ${duration} s | límite por escena: ${maxCredits} créditos`);
+  console.log(`Variaciones: ${variantsMode} | biblioteca: ${relative(REPO_ROOT, LIBRARY_PATH)}`);
+  console.log("");
+  console.log("Acción                 | id               | carpeta      | créditos estimados");
+  console.log("---------------------- | ---------------- | ------------ | -------------------");
+  let total = 0;
+  for (const { action, variation } of scenes) {
+    const cost = estimateCredits(duration, resolution);
+    total += cost;
+    console.log(
+      `${(action.action_es + " (" + action.action + ")").padEnd(22)} | ${variation.id.padEnd(16)} | ${action.folder.padEnd(12)} | ${cost}`,
+    );
+  }
+  console.log("");
+  console.log(`TOTAL: ${scenes.length} clips, ${total} créditos estimados`);
+  console.log(`(Omni 1.2 Flash: 360p = 1 crédito/s, 720p = 3 créditos/s hasta 10 s; después el doble por segundo)`);
+  if (estimateCredits(duration, resolution) > maxCredits) {
+    console.log(`AVISO: el coste estimado por clip (${estimateCredits(duration, resolution)}) supera --max-credits (${maxCredits}): Flow omitiría todas las escenas sin gastar.`);
+  }
+  return total;
+}
+
+async function withClient(fn) {
+  const client = new FlowClient();
+  try {
+    await client.start();
+    return await fn(client);
+  } finally {
+    client.close();
+  }
+}
+
+async function runStatus() {
+  await withClient(async (client) => {
+    const { data } = await client.tool("flow_status", { detailed: true });
+    printStatus(data);
+    if (flag("json")) console.log(JSON.stringify({ flow: data.flow, pacing: data.pacing, jobs: data.jobs }, null, 2));
+  });
+}
+
+async function runGenerate() {
+  const identity = option("identity", undefined);
+  if (!identity || identity === true || !existsSync(String(identity))) {
+    console.error("ERROR: falta --identity <ruta absoluta a la imagen de identidad del personaje>.");
+    process.exit(2);
+  }
+  if (!flag("authorize")) {
+    console.error("ERROR: se requiere --authorize para iniciar generaciones que consuman créditos.");
+    process.exit(2);
+  }
+  const budget = Number(option("budget", NaN));
+  if (!Number.isFinite(budget) || budget < 0) {
+    console.error("ERROR: se requiere --budget <créditos máximos de toda la ejecución>.");
+    process.exit(2);
+  }
+  const scenes = selectedScenes();
+  if (!scenes.length) {
+    console.error("ERROR: no hay escenas seleccionadas.");
+    process.exit(2);
+  }
+  const estimatedTotal = scenes.reduce((sum, _s) => sum + estimateCredits(duration, resolution), 0);
+  if (estimatedTotal > budget) {
+    console.error(`ERROR: el coste estimado (${estimatedTotal}) supera el presupuesto (${budget}). No se genera nada.`);
+    process.exit(2);
+  }
+  if (estimateCredits(duration, resolution) > maxCredits) {
+    console.error(`ERROR: el coste estimado por clip (${estimateCredits(duration, resolution)}) supera --max-credits (${maxCredits}). No se genera nada.`);
+    process.exit(2);
+  }
+  const identityPath = resolve(String(identity));
+  const identityHash = fileSha256(identityPath);
+
+  await withClient(async (client) => {
+    // 1. Modelos/plan/créditos: si no hay proyecto abierto o créditos, no se gasta nada.
+    const { data: status } = await client.tool("flow_status", { detailed: true });
+    printStatus(status);
+    if (!status.flow?.inProject) {
+      console.error("ERROR: no hay un proyecto de Flow abierto (inicia sesión y abre/crea un proyecto en la ventana de Chrome de flow-mcp). No se genera nada.");
+      process.exit(3);
+    }
+    if (typeof status.flow?.credits_remaining !== "number") {
+      console.error("ERROR: no se pudieron leer los créditos restantes. No se genera nada.");
+      process.exit(3);
+    }
+    if (estimatedTotal > status.flow.credits_remaining) {
+      console.error(`ERROR: el coste estimado (${estimatedTotal}) supera los créditos disponibles (${status.flow.credits_remaining}). No se genera nada.`);
+      process.exit(3);
+    }
+
+    const runDir = join(DEST_ROOT, "_runs");
+    mkdirSync(runDir, { recursive: true });
+    const runLogPath = join(runDir, `run-${timestamp().replace(/[:.]/g, "-")}.json`);
+    const runLog = {
+      started_at: timestamp(),
+      character,
+      identity_reference: identityPath,
+      identity_reference_sha256: identityHash,
+      status_before: status.flow,
+      budget,
+      estimated_total: estimatedTotal,
+      max_credits_per_clip: maxCredits,
+      model: defaults.model,
+      resolution,
+      duration_seconds: duration,
+      aspect_ratio: defaults.aspect_ratio,
+      scenes: [],
+    };
+    const saveRunLog = () => writeFileSync(runLogPath, JSON.stringify(runLog, null, 2));
+    saveRunLog();
+
+    // 2. Por cada acción: una llamada a flow_generate con sus escenas (independientes, sin encadenar).
+    for (const action of selectedActions()) {
+      const pendingScenes = scenes.filter((s) => s.action.action === action.action);
+      const destination = join(DEST_ROOT, action.folder);
+      mkdirSync(destination, { recursive: true });
+
+      let toGenerate = pendingScenes;
+      if (!flag("allow-duplicate")) {
+        toGenerate = pendingScenes.filter(({ variation }) => {
+          const exists = readdirSync(destination).some((f) => f.startsWith(variation.id + ".") || f.startsWith(variation.id + "-"));
+          if (exists) console.log(`OMITIDO (ya existe): ${action.folder}/${variation.id}.*`);
+          return !exists;
+        });
+      }
+      if (!toGenerate.length) continue;
+
+      const project = sanitize(`${character}_${action.action}`);
+      const request = {
+        project,
+        max_credits: maxCredits,
+        scenes: toGenerate.map(({ variation }) => ({
+          prompt: variation.prompt,
+          type: "video",
+          model: defaults.model,
+          aspect_ratio: defaults.aspect_ratio,
+          duration,
+          resolution,
+          max_credits: maxCredits,
+          variants: 1,
+          reference_images: [identityPath],
+        })),
+      };
+      console.log(`\n>>> Solicitando ${toGenerate.length} clip(s) de la acción "${action.action_es}" (límite ${maxCredits} créditos/clip)...`);
+      const generated = await client.tool("flow_generate", request);
+      const jobIds = (generated.data.jobs ?? []).map((job) => job.id);
+      runLog.scenes.push({ action: action.action, project, request, generated: generated.data, jobs: [] });
+      saveRunLog();
+      if (!jobIds.length) {
+        console.error(`ERROR: flow_generate no devolvió trabajos para ${action.action}: ${JSON.stringify(generated.data)}`);
+        continue;
+      }
+
+      // 3. Esperar hasta que terminen (flow_wait se llama varias veces por diseño).
+      let waited;
+      const deadline = Date.now() + 45 * 60 * 1000;
+      while (true) {
+        waited = (await client.tool("flow_wait", { job_ids: jobIds, timeout_seconds: 35 })).data;
+        if (waited.finished) break;
+        if (Date.now() > deadline) {
+          console.error("AVISO: se agotó el tiempo de espera (45 min). Los trabajos pueden seguir; consúltalos con flow_status.");
+          break;
+        }
+      }
+      runLog.scenes[runLog.scenes.length - 1].waited = waited;
+      saveRunLog();
+
+      // 4. Copiar los vídeos a la estructura final + escribir metadatos (sin sobrescribir).
+      for (const job of waited.jobs ?? []) {
+        const index = jobIds.indexOf(job.id);
+        const target = toGenerate[index];
+        if (!target) continue;
+        const { action: targetAction, variation } = target;
+        const files = job.files ?? [];
+        if (job.status !== "done" || !files.length) {
+          console.error(`FALLÓ ${variation.id}: estado=${job.status} error=${job.error ?? ""} nota=${job.note ?? ""}`);
+          const failedPath = freePath(destination, variation.id, ".failed.json");
+          writeFileSync(failedPath, JSON.stringify({ job, request_prompt: variation.prompt }, null, 2));
+          continue;
+        }
+        const sourceFile = files[0];
+        const extension = sourceFile.slice(sourceFile.lastIndexOf("."));
+        const targetVideo = freePath(destination, variation.id, extension);
+        try {
+          copyFileSync(sourceFile, targetVideo, fsConstants.COPYFILE_EXCL);
+        } catch (error) {
+          console.error(`ERROR copiando ${sourceFile} -> ${targetVideo}: ${error.message}`);
+          continue;
+        }
+        const metaPath = targetVideo.replace(/\.[^.]+$/, ".json");
+        const metadata = {
+          id: variation.id,
+          action: targetAction.action,
+          action_es: targetAction.action_es,
+          folder: targetAction.folder,
+          label_es: variation.label_es,
+          intended_use_es: "Material de referencia para captura de movimiento y retargeting en Unreal Engine. No es una animación esquelética final.",
+          prompt_original: variation.prompt,
+          prompt_sent_to_flow: job.prompt,
+          model: defaults.model,
+          type: "video",
+          aspect_ratio: defaults.aspect_ratio,
+          resolution,
+          duration_seconds: duration,
+          max_credits_per_clip: maxCredits,
+          variants: 1,
+          identity_reference: identityPath,
+          identity_reference_sha256: identityHash,
+          project,
+          job_id: job.id,
+          job_status: job.status,
+          credits_charged: job.credits,
+          attempts: job.attempts,
+          note: job.note ?? null,
+          generated_at: job.finishedAt ?? timestamp(),
+          source_file: sourceFile,
+          file: targetVideo.split("\\").pop(),
+          file_bytes: statSync(targetVideo).size,
+          file_sha256: fileSha256(targetVideo),
+        };
+        writeFileSync(metaPath, JSON.stringify(metadata, null, 2));
+        console.log(`OK ${relative(REPO_ROOT, targetVideo)} (${metadata.file_bytes} bytes, ${job.credits ?? "?"} créditos)`);
+      }
+    }
+
+    runLog.finished_at = timestamp();
+    saveRunLog();
+    console.log(`\nRegistro de la ejecución: ${runLogPath}`);
+  });
+}
+
+function sanitize(text) {
+  return text.replace(/[^A-Za-z0-9_\-]/g, "_");
+}
+
+if (!["status", "plan", "generate"].includes(command)) {
+  console.error(`Comando desconocido: ${command}. Usa status, plan o generate.`);
+  process.exit(2);
+}
+if (command === "status") await runStatus();
+else if (command === "plan") printPlan(selectedScenes());
+else await runGenerate();

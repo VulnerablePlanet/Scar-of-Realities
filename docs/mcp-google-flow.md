@@ -1,0 +1,75 @@
+# MCP de Google Flow en Deep Harness
+
+Integración de `flow-mcp` (https://github.com/GTAI-1/flow-mcp) para generar
+referencias visuales con la cuenta de Google que el usuario usa en Brave.
+`flow-mcp` abre su **propio** Chrome con un perfil dedicado
+(`F:\tools\flow-mcp-home\chrome-profile`) y opera Flow como lo haría una
+persona: no lee las cookies ni el perfil de Brave, y nunca ve la contraseña.
+
+## Instalación (todo en F:, C: está lleno)
+
+| Elemento | Ruta |
+|---|---|
+| Código compilado de flow-mcp | `F:\tools\flow-mcp` (`dist\index.js`) |
+| Perfil de Chrome dedicado + token | `F:\tools\flow-mcp-home` |
+| Descargas de Flow (`FLOW_MCP_OUTPUT`) | `F:\tools\flow-mcp-out` |
+| Caché de npm usada al instalar | `F:\tmp\npm-cache` |
+| Node / npm | `C:\nvm4w\nodejs` (ya instalado) |
+| Chrome del sistema | `C:\Program Files\Google\Chrome\Application\chrome.exe` (ya instalado) |
+
+Requisitos verificados: Node v24.22.1, npm 11.19.1, Chrome 159, ffmpeg en
+`C:\scoop\shims\ffmpeg.exe`, ffprobe presente.
+
+## Configuración en Deep Harness
+
+Perfil `desktop` (el activo): `C:\Users\sergi\.dsh\profiles\desktop\cordis.patch.yml`,
+entrada `mcp-manager` → `servers.flow`:
+
+```yaml
+      flow:
+        transport: stdio
+        command: 'C:\nvm4w\nodejs\node.exe'
+        args:
+          - 'F:\tools\flow-mcp\dist\index.js'
+        env:
+          FLOW_MCP_HOME: 'F:\tools\flow-mcp-home'
+          FLOW_MCP_OUTPUT: 'F:\tools\flow-mcp-out'
+        enabled: true
+        toolCallTimeoutMs: 60000
+        startupTimeoutMs: 30000
+```
+
+La misma entrada se añadió al perfil `web`. Hay copias de seguridad
+`cordis.patch.yml.bak-*` junto a cada perfil.
+
+Verificado: Deep Harness recargó la configuración en caliente y registró las
+23 herramientas `mcp__flow__*` (`flow_status`, `flow_generate`, `flow_wait`,
+`flow_assets`, `flow_download`, `flow_character`, ...).
+
+## Inicio de sesión (una sola vez, lo hace la persona)
+
+1. En la ventana de Chrome titulada **Google Flow** (abierta por `flow_status`),
+   pulsa **Sign in** e inicia sesión con la cuenta de Google que usas en Brave.
+2. Abre o crea un proyecto de Flow y deja la ventana abierta.
+3. Comprueba con `node tools/flow_references/flow_references.mjs status`: debe
+   mostrar `inProject: true`, `plan` y `credits_remaining`.
+
+Ojo: el campo `signedIn` de flow-mcp es una heurística por URL; la verdadera
+comprobación es que aparezca el plan y los créditos (`inProject: true`).
+
+## Por qué flow-mcp y no mcp-veo3
+
+- `flow-mcp` usa la sesión de Google Flow en el navegador y los **créditos
+  gratuitos diarios** de la cuenta (50 créditos/día; los vídeos 360p cuestan 1
+  crédito/s, 720p 3 créditos/s hasta 10 s).
+- `mcp-veo3` (https://github.com/dayongd1/mcp-veo3) requiere una
+  `GEMINI_API_KEY` de pago por uso y no aprovecha la cuenta de Brave.
+
+## Referencias de personaje
+
+- Biblioteca de prompts: `AI_References/Characters/Player/prompt_library.json`.
+- Orquestador: `tools/flow_references/flow_references.mjs` (ver
+  `AI_References/README.md`).
+
+Aviso: automatizar la interfaz de Flow puede incumplir los términos de uso de
+Google; se usa con la cuenta del propio usuario y a su criterio.
