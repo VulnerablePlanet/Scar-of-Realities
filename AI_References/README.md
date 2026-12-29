@@ -42,13 +42,23 @@ cargados, hash del vídeo y la referencia de identidad usada.
   Midnight Gospel. Retrato de identidad en
   `identity/Player_portrait.jpeg` (1752×2336) y referencia reutilizable
   `asset:Player` en la biblioteca de prompts.
-- **Ningún vídeo generado todavía**: falta la autorización explícita de gasto
-  del usuario. El orquestador está listo en
-  [tools/flow_references/flow_references.mjs](../../tools/flow_references/flow_references.mjs).
-- **Cotización observada** (2026-12-29, cuenta Google Ultra Plan 20x,
-  999 999 créditos): 50 créditos por clip de 8 s a 360p con Omni 1.2 Flash.
-  7 clips = 350 créditos; 14 clips = 700 créditos a 360p. El límite por clip
-  está en 60 créditos y el presupuesto total se pasa con `--budget`.
+- **Ningún vídeo generado todavía**: el usuario autorizó la generación el
+  2026-12-29 y se intentó la tanda completa (14 clips), pero la cuenta de Flow no
+  tiene créditos reales suficientes. Flow cotizó **50 créditos** por clip de 8 s
+  a 360p con Omni 1.2 Flash, mostró el aviso "Insufficient credits warning" y no
+  ofreció el botón de generar. No se gastó ningún crédito.
+  - El panel mostraba "999,999 Google Flow credits" y "Google Ultra Plan 20x"
+    por una extensión de terceros instalada en el perfil de Chrome de flow-mcp
+    ("Flow by MK" v5.6.0, `C:\Users\sergi\Downloads\Audit\FlowByMk`). El
+    contador propio de Flow (`.credits-count`) marcaba **2 créditos**.
+  - Detalles en [docs/mcp-google-flow.md](../../docs/mcp-google-flow.md).
+- El orquestador está listo en
+  [tools/flow_references/flow_references.mjs](../../tools/flow_references/flow_references.mjs):
+  7 clips (1 variación por acción) = 350 créditos estimados; 14 clips = 700
+  créditos a la cotización observada de 50 por clip. El límite por clip está en
+  60 créditos y el presupuesto total se pasa con `--budget`.
+- Los dos intentos fallidos quedaron registrados en
+  `locomotion/walk_v*.failed.json` y `_runs/` (sin vídeos y sin gasto).
 
 ## Uso
 

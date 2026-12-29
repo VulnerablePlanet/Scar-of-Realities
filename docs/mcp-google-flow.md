@@ -55,35 +55,49 @@ Verificado: Deep Harness recargó la configuración en caliente y registró las
    mostrar `inProject: true`, `plan` y `credits_remaining`.
 
 Ojo: el campo `signedIn` de flow-mcp es una heurística por URL (puede decir
-`true` con la página de inicio y el botón "Sign in" a la vista); la verdadera
-comprobación es que aparezca el plan y los créditos (`inProject: true`).
+`true` con la página de inicio y el botón "Sign in" a la vista).
 
 Proyecto creado con el MCP: **"Scar of Realities - Player Animation References"**
 (`https://flow.google.com/project/55f352d1-8a07-4d22-9bec-cb0e9b49c1b6`).
 
-Estado verificado el 2026-12-29: cuenta `BeatrizRocha@flowbymk.com`, plan
-**Google Ultra Plan 20x**, **999 999 créditos** restantes. Personaje `Player`
-creado en Flow con `flow_character` (gratis): retrato en
-`F:\tools\flow-mcp-out\_cast\Player.jpeg` y copia en
+Personaje `Player` creado en Flow con `flow_character` (gratis, 0 créditos):
+retrato en `F:\tools\flow-mcp-out\_cast\Player.jpeg` y copia en
 `AI_References/Characters/Player/identity/Player_portrait.jpeg`.
 
-**Cotización real de vídeo**: una escena de 8 s a 360p con `Omni 1.2 Flash`
-(16:9, x1) costó 50 créditos según Flow (consulta con `max_credits: 0`, no se
-generó nada). El playbook de flow-mcp decía 8 créditos: está desactualizado.
+### Saldo real frente al que muestra el panel
+
+El 2026-12-29 el perfil de Chrome de flow-mcp tenía cargada la extensión
+desempaquetada **"Flow by MK" v5.6.0** (`C:\Users\sergi\Downloads\Audit\FlowByMk`,
+id `bommdbnoihhdkdkceomcngnehakjndph`). Esa extensión de terceros sustituye la
+interfaz de créditos de Flow: inyecta el texto visible
+`#bunny-popup-credits-line` con **"999,999 Google Flow credits"**, el plan
+"Google Ultra Plan 20x", y CSS que oculta el aviso `Insufficient credits
+warning` e intenta forzar un botón de generar. Su `background.js` calcula el
+saldo con `isUnl ? 999999 : ...`.
+
+Lo que Flow muestra por su cuenta: `.credits-count` con **"2 Google Flow
+credits"** (oculto por la extensión), el botón visible **"Insufficient credits
+warning"** y **ningún botón "Start generation"**. Conclusión: la cuenta no tiene
+créditos suficientes para generar vídeo y la generación no arranca. `flow_status`
+(parcheado) lee los textos inyectados por la extensión y devuelve
+`credits_remaining: 999999`, que **no** es el saldo real.
+
+**Cotización real de vídeo**: Flow cotiza **50 créditos** para una escena de
+8 s a 360p con `Omni 1.2 Flash` (16:9, x1). El playbook de flow-mcp decía 8:
+está desactualizado. No se generó ningún vídeo ni se gastó ningún crédito.
+
+Para generar hace falta una cuenta de Flow con créditos reales suficientes (o
+recargar); no se intenta eludir la comprobación de créditos de Flow.
 
 ### Parche local de flow-mcp
 
 La versión 0.4.6 buscaba el saldo en un enlace `Google Flow credits` y el plan
-en el texto del botón "Account details". La UI actual de Flow los muestra
-distinto: el saldo está en el `span` visible `#bunny-popup-credits-line`
-("999,999 Google Flow credits") y el plan en un botón del panel ("Google Ultra
-Plan 20x"); el texto "2 Google Flow credits" que aparece en el DOM es un
-contador oculto. Por eso `flow_status` devolvía `plan: ""` y omitía
-`credits_remaining`.
-
-Parche aplicado en `F:\tools\flow-mcp\src\flow.ts` (función `readAccount` y rama
-`detailed` de `getFlowState`) y recompilado con `npm run build`. Queda anotado
-aquí para reaplicarlo si se actualiza flow-mcp con `git pull`.
+en el texto del botón "Account details". Con la UI actual de Flow (y la
+extensión que la modifica), `readAccount` lee el rótulo visible
+`.credit-cost-label` del panel (`#bunny-popup-credits-line` o, si no, el enlace
+antiguo) y el botón del plan. Parche aplicado en
+`F:\tools\flow-mcp\src\flow.ts` (función `readAccount` y rama `detailed` de
+`getFlowState`) y recompilado con `npm run build`.
 
 Segundo parche local en el mismo archivo (`applySettings`): la cotización de
 créditos se leía de un enlace `"N credits"`, pero ahora Flow la muestra en el
@@ -92,11 +106,10 @@ ese rótulo y se extrae el primer número seguido de "credit(s)".
 
 ## Por qué flow-mcp y no mcp-veo3
 
-- `flow-mcp` usa la sesión de Google Flow en el navegador y los **créditos
-  gratuitos diarios** de la cuenta (50 créditos/día; los vídeos 360p cuestan 1
-  crédito/s, 720p 3 créditos/s hasta 10 s).
+- `flow-mcp` usa la sesión de Google Flow en el navegador y los créditos de la
+  cuenta de Google del usuario, con la atención puesta en lo que cotice Flow.
 - `mcp-veo3` (https://github.com/dayongd1/mcp-veo3) requiere una
-  `GEMINI_API_KEY` de pago por uso y no aprovecha la cuenta de Brave.
+  `GEMINI_API_KEY` de pago por uso y no aprovecha la sesión de Brave.
 
 ## Referencias de personaje
 

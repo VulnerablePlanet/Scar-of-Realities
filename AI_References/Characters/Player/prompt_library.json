@@ -19,7 +19,8 @@
   "credit_notes_es": {
     "cotizacion_observada_2026-12-29": "Flow (cuenta Google Ultra Plan 20x) cotizó 50 créditos por 8 s a 360p con Omni 1.2 Flash, 16:9, x1. El playbook de flow-mcp indicaba 8 créditos: la tarifa real está desactualizada y manda la cotización de Flow.",
     "limite_es": "max_credits por escena (60 por defecto) hace que Flow omita la escena sin gastar si su precio supera el límite. El orquestador comprueba además créditos restantes y presupuesto total antes de empezar.",
-    "presupuesto_estimado": "7 clips (1 por acción) = 350 créditos; 14 clips (2 por acción) = 700 créditos; a la cotización observada de 50 créditos por clip de 8 s a 360p."
+    "presupuesto_estimado": "7 clips (1 por acción) = 350 créditos; 14 clips (2 por acción) = 700 créditos; a la cotización observada de 50 créditos por clip de 8 s a 360p.",
+    "saldo_observado_2026-12-29": "Flow mostró su aviso de créditos insuficientes ('Insufficient credits warning') y no ofreció el botón de generar: el contador real de Flow (oculto) marcaba 2 créditos. El texto visible de 999,999 créditos y el plan Ultra Plan 20x los inyecta la extensión de terceros 'Flow by MK' cargada en el perfil de Chrome de flow-mcp."
   },
   "actions": [
     {
