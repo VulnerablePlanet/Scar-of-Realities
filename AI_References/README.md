@@ -11,17 +11,21 @@ AI_References/
   Characters/
     Player/
       prompt_library.json      origen de todos los prompts (ES/EN)
-      locomotion/              caminar, correr
-      jumping/                 saltar y aterrizar
-      falling/                 perder el equilibrio y caer
+      manifest.json             inventario: medios, hashes, créditos e intentos fallidos
+      identity/                 referencia de identidad del personaje
+      locomotion/               caminar, correr
+      jumping/                  saltar y aterrizar
+      falling/                  perder el equilibrio y caer
       impacts/                 recibir un golpe y reaccionar
       dodging/                 rodar y recuperarse, esquivar un ataque
       _runs/                    registro de cada ejecución (estado, solicitud, respuesta)
+      _runs/failed/            intentos fallidos (sin medio generado)
 ```
 
-Cada vídeo `<id>.mp4` tiene a su lado `<id>.json` con el prompt original, el
-prompt exacto que recibió Flow, modelo, resolución, duración, créditos
-cargados, hash del vídeo y la referencia de identidad usada.
+Cada medio (`<id>_still.jpeg` o `<id>.mp4`) tiene a su lado `<id>_still.json`
+(o `<id>.json`) con el prompt original, el prompt exacto que recibió Flow,
+modelo, aspecto, créditos cargados, hash del archivo y la referencia de
+identidad usada.
 
 ## Acciones y variaciones
 
@@ -35,66 +39,107 @@ cargados, hash del vídeo y la referencia de identidad usada.
 | `dodging` | Rodar y recuperarse | `roll_v1` rodada estática | `roll_v2` rodada desde carrera |
 | `dodging` | Esquivar un ataque | `dodge_v1` salto atrás | `dodge_v2` agacharse bajo el golpe |
 
-## Estado
+## Estado (2026-12-29)
 
-- **Personaje creado en Flow** (gratis, 0 créditos): `Player`, alienígena
-  humanoide gris de estilo Crash Bandicoot (PS2) con detalles cósmicos
-  Midnight Gospel. Retrato de identidad en
-  `identity/Player_portrait.jpeg` (1752×2336) y referencia reutilizable
-  `asset:Player` en la biblioteca de prompts.
-- **Ningún vídeo generado todavía**: el usuario autorizó la generación el
-  2026-12-29 y se intentó la tanda completa (14 clips), pero la cuenta de Flow no
-  tiene créditos reales suficientes. Flow cotizó **50 créditos** por clip de 8 s
-  a 360p con Omni 1.2 Flash, mostró el aviso "Insufficient credits warning" y no
-  ofreció el botón de generar. No se gastó ningún crédito.
-  - El panel mostraba "999,999 Google Flow credits" y "Google Ultra Plan 20x"
-    por una extensión de terceros instalada en el perfil de Chrome de flow-mcp
-    ("Flow by MK" v5.6.0, `C:\Users\sergi\Downloads\Audit\FlowByMk`). El
-    contador propio de Flow (`.credits-count`) marcaba **2 créditos**.
-  - Detalles en [docs/mcp-google-flow.md](../../docs/mcp-google-flow.md).
-- El orquestador está listo en
-  [tools/flow_references/flow_references.mjs](../../tools/flow_references/flow_references.mjs):
-  7 clips (1 variación por acción) = 350 créditos estimados; 14 clips = 700
-  créditos a la cotización observada de 50 por clip. El límite por clip está en
-  60 créditos y el presupuesto total se pasa con `--budget`.
-- Los dos intentos fallidos quedaron registrados en
-  `locomotion/walk_v*.failed.json` y `_runs/` (sin vídeos y sin gasto).
-- **Imagen generada por el usuario**: sí consiguió generar una imagen en Flow
-  (proyecto "Dec 29 - 13:36"), en `images/Character_performing_sprint_and_…_
-  68164111.jpg`. Es un *still* de Nano Banana 3, que cuesta **0 créditos**; por
-  eso funciona con 2 créditos reales. Copiada como referencia de identidad a
-  `identity/Player_reference_sprint_flow.jpg` (2720×1530) con su `.json` de
-  metadatos. El bloqueo es exclusivamente el vídeo (50 créditos por clip).
+### Identidad
 
-## Uso
+- Personaje `Player` creado en Flow con `flow_character` (gratis, 0 créditos):
+  **alienígena humanoide gris** de estilo Crash Bandicoot (PS2) con detalles
+  cósmicos The Midnight Gospel. Retrato de identidad: `identity/Player_portrait.jpeg`
+  (1752×2336) y referencia reutilizable `asset:Player` (en el proyecto de Flow
+  en que se creó).
+- Imagen generada por el usuario en Flow: copiada a
+  `identity/Player_reference_sprint_flow.jpg` (2720×1530), con su `.json`.
+
+### Vídeos: bloqueados por saldo real de la cuenta
+
+- Se intentó la tanda autorizada de 14 clips (360p, 8 s, `Omni 1.2 Flash`).
+  Flow cotizó **50 créditos** por clip (16:9, x1).
+- La cuenta de Flow mostraba un aviso real de **"Insufficient credits
+  warning"**, no ofrecía el botón de generar y su contador propio
+  (`.credits-count`, oculto) marcaba **2 créditos**.
+- El texto visible "999,999 Google Flow credits" y "Google Ultra Plan 20x" lo
+  inyecta la extensión de terceros **"Flow by MK" v5.6.0** cargada en el perfil
+  de Chrome de flow-mcp (`C:\Users\sergi\Downloads\Audit\FlowByMk`).
+- **0 créditos gastados, 0 vídeos generados.** No se intenta eludir el control
+  de créditos de Flow. Detalles en
+  [docs/mcp-google-flow.md](../../docs/mcp-google-flow.md).
+
+### Imágenes clave (stills): generadas gratis
+
+Las imágenes cuestan **0 créditos**, así que sí se pudieron generar referencias
+visuales con Nano Banana 3, usando la imagen de identidad del usuario y
+`asset:Player`. Hay **6 de 7** acciones principales (todas de 2720×1530, JPEG,
+0 créditos):
+
+| Acción | Archivo | Estado |
+|---|---|---|
+| Caminar | `locomotion/walk_v1_still.jpeg` | generada |
+| Correr | `locomotion/run_v1_still.jpeg` | generada |
+| Saltar y aterrizar | `jumping/jump_land_v1_still.jpeg` | generada |
+| Perder el equilibrio y caer | `falling/fall_v1_still.jpeg` | generada |
+| Recibir un golpe y reaccionar | `impacts/hit_v1_still.jpeg` | generada (recuperada con `flow_download`) |
+| Rodar y recuperarse | `dodging/roll_v1_still.jpeg` | generada |
+| Esquivar un ataque | `dodging/dodge_v1_still.*` | **falta** |
+
+La de esquiva falló en Flow dos veces ("Sorry, this image failed to generate.
+You have not been charged for this generation") y luego el proyecto de Flow
+desapareció ("Project not found") mientras la cuenta compartida cambiaba de
+nombre visible. Sin gasto ni pérdida de lo ya descargado. Se puede reintentar
+cuando haya un proyecto estable:
 
 ```powershell
-# 1. Estado de la sesión: plan, créditos y proyecto abierto (no gasta créditos).
-node tools/flow_references/flow_references.mjs status
-
-# 2. Plan: qué se generaría y cuántos créditos costaría (no gasta nada).
-node tools/flow_references/flow_references.mjs plan --variations first --resolution 360p
-
-# 3. Generar SOLO tras autorización explícita.
-node tools/flow_references/flow_references.mjs generate `
-  --identity "F:\ruta\al\personaje.png" --authorize --budget 56 `
-  --variations first --resolution 360p --duration 8 --max-credits 10
+node tools/flow_references/flow_references.mjs generate --type image `
+  --authorize --budget 0 --only dodge_attack --variation dodge_v2 `
+  --identity "F:\projects\Scar of Realities\AI_References\Characters\Player\identity\Player_reference_sprint_flow.jpg"
 ```
 
-Parámetros: `--variations first|all`, `--resolution 360p|720p`,
-`--duration 3..15`, `--max-credits` (límite por clip), `--only walk,run`
-(subconjunto de acciones), `--allow-duplicate` (genera otra toma aunque ya
-exista una: nunca sobrescribe, la guarda como `-2`, `-3`...).
+## Uso de herramientas
+
+```powershell
+# Estado de la sesión (lee plan/créditos; no gasta).
+node tools/flow_references/flow_references.mjs status
+
+# Plan de vídeo o de imagen (no gasta).
+node tools/flow_references/flow_references.mjs plan --variations all
+node tools/flow_references/flow_references.mjs plan --type image
+
+# Generar vídeo SOLO tras autorización explícita (cuesta créditos).
+node tools/flow_references/flow_references.mjs generate --authorize --budget 700 `
+  --variations all --resolution 360p --duration 8 --max-credits 60
+
+# Generar imágenes clave (0 créditos).
+node tools/flow_references/flow_references.mjs generate --type image `
+  --authorize --budget 0 --variations first `
+  --identity "F:\projects\Scar of Realities\AI_References\Characters\Player\identity\Player_reference_sprint_flow.jpg" `
+  --reference "asset:Player"
+
+# Listar y descargar media ya existente en Flow (gratis, no regenera).
+node tools/flow_references/flow_references.mjs assets
+node tools/flow_references/flow_references.mjs download --project Player_hit_react_recover --assets "Alien character hit by punch"
+
+# Reconstruir el inventario.
+node tools/flow_references/build_manifest.mjs
+```
+
+Opciones de `generate`: `--type image|video`, `--variations first|all`,
+`--variation <id>`, `--resolution 360p|720p`, `--duration 3..15`,
+`--max-credits N`, `--only walk,run`, `--identity <asset:Nombre | ruta>`,
+`--reference <asset:Nombre | ruta>` (repetible), `--allow-duplicate`.
 
 ## Garantías del orquestador
 
 - No gasta créditos sin `--authorize` y `--budget`.
-- Consulta `flow_status` antes de generar y aborta si no hay proyecto abierto o
-  si los créditos restantes no cubren la estimación.
+- Comprueba proyecto abierto y créditos antes de generar; en imágenes exige
+  cotización de 0 créditos.
 - Cada escena lleva `max_credits`: Flow omite la escena sin gastar si su
   presupuesto la supera.
-- Descarga automática (flow-mcp escribe en `F:\tools\flow-mcp-out`), copia a la
-  estructura final y nunca sobrescribe un archivo existente.
+- `0 = solo cotización, no genera nada` en `flow_generate`.
+- Descarga automática, copia a la estructura final y **nunca sobrescribe** un
+  archivo existente (usa `-2`, `-3`…).
 - Guarda registro completo de cada ejecución en `_runs/`.
-- Todas las variaciones son independientes (no se encadenan ni comparten
-  primer frame).
+- Todas las variaciones son independientes (no se encadenan).
+- `FLOW_MCP_TAB` fija la pestaña de Flow por ID de proyecto y `FLOW_MCP_PORT`
+  permite un dueño separado si hace falta; `readAccount` y la lectura de la
+  cotización tienen reintentos por cambios de UI de Flow (parches locales
+  documentados en `docs/mcp-google-flow.md`).

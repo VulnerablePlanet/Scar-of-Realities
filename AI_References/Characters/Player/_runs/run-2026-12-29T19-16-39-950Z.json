@@ -1,0 +1,84 @@
+{
+  "started_at": "2026-12-29T19:16:39.951Z",
+  "character": "Player",
+  "identity_reference": "F:\\projects\\Scar of Realities\\AI_References\\Characters\\Player\\identity\\Player_reference_sprint_flow.jpg",
+  "identity_reference_sha256": "00c93c4036ba9a6b52a58e6f3e4b1459a4927e497e0bd044263f7519df6772e2",
+  "identity_portrait": "AI_References/Characters/Player/identity/Player_portrait.jpeg",
+  "status_before": {
+    "url": "https://flow.google.com/project/55f352d1-8a07-4d22-9bec-cb0e9b49c1b6",
+    "signedIn": true,
+    "inProject": true,
+    "plan": "Google Ultra Plan 20x",
+    "credits_remaining": 999999,
+    "composer": "Video · 720p · 8s crop_16_9 x1"
+  },
+  "budget": 0,
+  "estimated_total": 0,
+  "max_credits_per_clip": 0,
+  "media_type": "image",
+  "model": "Nano Banana 3",
+  "resolution": null,
+  "duration_seconds": null,
+  "aspect_ratio": "16:9",
+  "extra_references": [
+    "asset:Player"
+  ],
+  "scenes": [
+    {
+      "action": "walk",
+      "project": "Player_walk",
+      "request": {
+        "project": "Player_walk",
+        "max_credits": 0,
+        "scenes": [
+          {
+            "prompt": "SIDE-VIEW MOVEMENT REFERENCE, full body. One continuous unbroken shot with a completely fixed, locked-off camera at eye level, exactly perpendicular to the character's line of travel, so the character is always seen in a clean flat side profile, facing right. The full body is visible from head to toe in every frame, with clear margin above the head and below the feet. The character is exactly the same character as the reference image: same face, hair, outfit, colors, proportions and rendering style in every frame. Minimal studio setting: flat matte neutral floor, plain seamless single-color backdrop, identical from the first to the last frame. Soft even studio lighting, gentle contact shadow under the feet. Sounds: quiet studio ambience with soft footsteps and breathing. Action: the character walks at a calm, natural pace from the left third of the frame to the right third. Timeline: 0.0-1.0 s: the character stands relaxed in profile at the left third of the frame, arms resting at the sides, weight even on both feet. 1.0-7.0 s: the character walks with six steady, natural steps toward the right, staying fully inside the frame: the leading heel touches the ground first, the foot rolls flat, the weight shifts smoothly over the supporting leg, the back foot pushes off with the toes, the opposite arm swings forward while the hips and shoulders counter-rotate gently, and the head stays level with the gaze forward. 7.0-8.0 s: the character slows and comes to a relaxed stop near the right third of the frame with the feet together.",
+            "type": "image",
+            "model": "Nano Banana 3",
+            "aspect_ratio": "16:9",
+            "max_credits": 0,
+            "variants": 1,
+            "reference_images": [
+              "F:\\projects\\Scar of Realities\\AI_References\\Characters\\Player\\identity\\Player_reference_sprint_flow.jpg",
+              "asset:Player"
+            ]
+          }
+        ]
+      },
+      "generated": {
+        "output_dir": "F:\\tools\\flow-mcp-out\\Player_walk",
+        "jobs": [
+          {
+            "id": "a250c6cc",
+            "status": "running",
+            "project": "F:\\tools\\flow-mcp-out\\Player_walk",
+            "scene": "scene-01",
+            "prompt": "SIDE-VIEW MOVEMENT REFERENCE, full body. One continuous unbroken shot with a completely fixed, locked-off camera at eye level, exactly perpendicular to the character's line of travel, so the character is always seen in a clean flat side profile, facing right. The full body is visible from head to toe in every frame, with clear margin above the head and below the feet. The character is exactly the same character as the reference image: same face, hair, outfit, colors, proportions and rendering style in every frame. Minimal studio setting: flat matte neutral floor, plain seamless single-color backdrop, identical from the first to the last frame. Soft even studio lighting, gentle contact shadow under the feet. Sounds: quiet studio ambience with soft footsteps and breathing. Action: the character walks at a calm, natural pace from the left third of the frame to the right third. Timeline: 0.0-1.0 s: the character stands relaxed in profile at the left third of the frame, arms resting at the sides, weight even on both feet. 1.0-7.0 s: the character walks with six steady, natural steps toward the right, staying fully inside the frame: the leading heel touches the ground first, the foot rolls flat, the weight shifts smoothly over the supporting leg, the back foot pushes off with the toes, the opposite arm swings forward while the hips and shoulders counter-rotate gently, and the head stays level with the gaze forward. 7.0-8.0 s: the character slows and comes to a relaxed stop near the right third of the frame with the feet together. CHARACTER LOCK — Player must match the reference image exactly, as if copying it: same head shape and size, same face, same eyes, same hair, same skin, same build and proportions, same clothing items in the same colours, same hands, and the same rendering style and level of realism as the reference. Never redesign, restyle, re-proportion, re-age or re-colour them, and never swap an item for a similar one. Player is exactly: Player, a scrappy gray humanoid alien mascot in the style of a PS2-era 3D platformer hero. Oversized rounded head with a tall forehead, two huge glossy black almond-shaped eyes with bright white catchlights, a tiny flat nose and a wide cheeky grin with small pointed teeth. Two thin antennae with glowing magenta tips curve back from the top of the head. Smooth slate-gray skin with a cool lavender sheen. Short slim torso, long thin arms with oversized three-fingered hands, short legs and big rounded feet. He wears a tattered neon-purple vest with a teal collar and a small glowing rainbow crystal pendant. Bold dark ink outlines, chunky cartoon proportions, exaggerated silhouette, expressive and energetic pose. Vibrant psychedelic cosmic palette: magenta, cyan, orange and lime over deep purple space swirls. Painterly hand-drawn textures, flat cel shading, thick ink contours..",
+            "attempts": 1,
+            "files": []
+          }
+        ]
+      },
+      "jobs": [],
+      "waited": {
+        "finished": true,
+        "pacing": null,
+        "jobs": [
+          {
+            "id": "a250c6cc",
+            "status": "done",
+            "project": "F:\\tools\\flow-mcp-out\\Player_walk",
+            "scene": "scene-01",
+            "prompt": "SIDE-VIEW MOVEMENT REFERENCE, full body. One continuous unbroken shot with a completely fixed, locked-off camera at eye level, exactly perpendicular to the character's line of travel, so the character is always seen in a clean flat side profile, facing right. The full body is visible from head to toe in every frame, with clear margin above the head and below the feet. The character is exactly the same character as the reference image: same face, hair, outfit, colors, proportions and rendering style in every frame. Minimal studio setting: flat matte neutral floor, plain seamless single-color backdrop, identical from the first to the last frame. Soft even studio lighting, gentle contact shadow under the feet. Sounds: quiet studio ambience with soft footsteps and breathing. Action: the character walks at a calm, natural pace from the left third of the frame to the right third. Timeline: 0.0-1.0 s: the character stands relaxed in profile at the left third of the frame, arms resting at the sides, weight even on both feet. 1.0-7.0 s: the character walks with six steady, natural steps toward the right, staying fully inside the frame: the leading heel touches the ground first, the foot rolls flat, the weight shifts smoothly over the supporting leg, the back foot pushes off with the toes, the opposite arm swings forward while the hips and shoulders counter-rotate gently, and the head stays level with the gaze forward. 7.0-8.0 s: the character slows and comes to a relaxed stop near the right third of the frame with the feet together. CHARACTER LOCK — Player must match the reference image exactly, as if copying it: same head shape and size, same face, same eyes, same hair, same skin, same build and proportions, same clothing items in the same colours, same hands, and the same rendering style and level of realism as the reference. Never redesign, restyle, re-proportion, re-age or re-colour them, and never swap an item for a similar one. Player is exactly: Player, a scrappy gray humanoid alien mascot in the style of a PS2-era 3D platformer hero. Oversized rounded head with a tall forehead, two huge glossy black almond-shaped eyes with bright white catchlights, a tiny flat nose and a wide cheeky grin with small pointed teeth. Two thin antennae with glowing magenta tips curve back from the top of the head. Smooth slate-gray skin with a cool lavender sheen. Short slim torso, long thin arms with oversized three-fingered hands, short legs and big rounded feet. He wears a tattered neon-purple vest with a teal collar and a small glowing rainbow crystal pendant. Bold dark ink outlines, chunky cartoon proportions, exaggerated silhouette, expressive and energetic pose. Vibrant psychedelic cosmic palette: magenta, cyan, orange and lime over deep purple space swirls. Painterly hand-drawn textures, flat cel shading, thick ink contours..",
+            "attempts": 1,
+            "credits": 0,
+            "files": [
+              "F:\\tools\\flow-mcp-out\\Player_walk\\scene-01.jpeg"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "finished_at": "2026-12-29T19:20:16.470Z"
+}

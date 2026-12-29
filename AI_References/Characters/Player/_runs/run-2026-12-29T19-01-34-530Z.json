@@ -1,0 +1,170 @@
+{
+  "started_at": "2026-12-29T19:01:34.531Z",
+  "character": "Player",
+  "identity_reference": "F:\\projects\\Scar of Realities\\AI_References\\Characters\\Player\\identity\\Player_reference_sprint_flow.jpg",
+  "identity_reference_sha256": "00c93c4036ba9a6b52a58e6f3e4b1459a4927e497e0bd044263f7519df6772e2",
+  "identity_portrait": "AI_References/Characters/Player/identity/Player_portrait.jpeg",
+  "status_before": {
+    "url": "https://flow.google.com/project/55f352d1-8a07-4d22-9bec-cb0e9b49c1b6",
+    "signedIn": true,
+    "inProject": true,
+    "plan": "Google Ultra Plan 20x",
+    "credits_remaining": 999999
+  },
+  "budget": 0,
+  "estimated_total": 0,
+  "max_credits_per_clip": 0,
+  "media_type": "image",
+  "model": "Nano Banana 3",
+  "resolution": null,
+  "duration_seconds": null,
+  "aspect_ratio": "16:9",
+  "extra_references": [
+    "asset:Player"
+  ],
+  "scenes": [
+    {
+      "action": "walk",
+      "project": "Player_walk",
+      "request": {
+        "project": "Player_walk",
+        "max_credits": 0,
+        "scenes": [
+          {
+            "prompt": "SIDE-VIEW MOVEMENT REFERENCE, full body. One continuous unbroken shot with a completely fixed, locked-off camera at eye level, exactly perpendicular to the character's line of travel, so the character is always seen in a clean flat side profile, facing right. The full body is visible from head to toe in every frame, with clear margin above the head and below the feet. The character is exactly the same character as the reference image: same face, hair, outfit, colors, proportions and rendering style in every frame. Minimal studio setting: flat matte neutral floor, plain seamless single-color backdrop, identical from the first to the last frame. Soft even studio lighting, gentle contact shadow under the feet. Sounds: quiet studio ambience with soft footsteps and breathing. Action: the character walks at a calm, natural pace from the left third of the frame to the right third. Timeline: 0.0-1.0 s: the character stands relaxed in profile at the left third of the frame, arms resting at the sides, weight even on both feet. 1.0-7.0 s: the character walks with six steady, natural steps toward the right, staying fully inside the frame: the leading heel touches the ground first, the foot rolls flat, the weight shifts smoothly over the supporting leg, the back foot pushes off with the toes, the opposite arm swings forward while the hips and shoulders counter-rotate gently, and the head stays level with the gaze forward. 7.0-8.0 s: the character slows and comes to a relaxed stop near the right third of the frame with the feet together.",
+            "type": "image",
+            "model": "Nano Banana 3",
+            "aspect_ratio": "16:9",
+            "max_credits": 0,
+            "variants": 1,
+            "reference_images": [
+              "F:\\projects\\Scar of Realities\\AI_References\\Characters\\Player\\identity\\Player_reference_sprint_flow.jpg",
+              "F:\\projects\\Scar of Realities\\asset:Player"
+            ]
+          }
+        ]
+      },
+      "generated": {
+        "output_dir": "F:\\tools\\flow-mcp-out\\Player_walk",
+        "jobs": [
+          {
+            "id": "8d3b98e5",
+            "status": "running",
+            "project": "F:\\tools\\flow-mcp-out\\Player_walk",
+            "scene": "scene-01",
+            "prompt": "SIDE-VIEW MOVEMENT REFERENCE, full body. One continuous unbroken shot with a completely fixed, locked-off camera at eye level, exactly perpendicular to the character's line of travel, so the character is always seen in a clean flat side profile, facing right. The full body is visible from head to toe in every frame, with clear margin above the head and below the feet. The character is exactly the same character as the reference image: same face, hair, outfit, colors, proportions and rendering style in every frame. Minimal studio setting: flat matte neutral floor, plain seamless single-color backdrop, identical from the first to the last frame. Soft even studio lighting, gentle contact shadow under the feet. Sounds: quiet studio ambience with soft footsteps and breathing. Action: the character walks at a calm, natural pace from the left third of the frame to the right third. Timeline: 0.0-1.0 s: the character stands relaxed in profile at the left third of the frame, arms resting at the sides, weight even on both feet. 1.0-7.0 s: the character walks with six steady, natural steps toward the right, staying fully inside the frame: the leading heel touches the ground first, the foot rolls flat, the weight shifts smoothly over the supporting leg, the back foot pushes off with the toes, the opposite arm swings forward while the hips and shoulders counter-rotate gently, and the head stays level with the gaze forward. 7.0-8.0 s: the character slows and comes to a relaxed stop near the right third of the frame with the feet together.",
+            "attempts": 1,
+            "files": []
+          }
+        ]
+      },
+      "jobs": [],
+      "waited": {
+        "finished": true,
+        "pacing": null,
+        "jobs": [
+          {
+            "id": "8d3b98e5",
+            "status": "failed",
+            "project": "F:\\tools\\flow-mcp-out\\Player_walk",
+            "scene": "scene-01",
+            "prompt": "SIDE-VIEW MOVEMENT REFERENCE, full body. One continuous unbroken shot with a completely fixed, locked-off camera at eye level, exactly perpendicular to the character's line of travel, so the character is always seen in a clean flat side profile, facing right. The full body is visible from head to toe in every frame, with clear margin above the head and below the feet. The character is exactly the same character as the reference image: same face, hair, outfit, colors, proportions and rendering style in every frame. Minimal studio setting: flat matte neutral floor, plain seamless single-color backdrop, identical from the first to the last frame. Soft even studio lighting, gentle contact shadow under the feet. Sounds: quiet studio ambience with soft footsteps and breathing. Action: the character walks at a calm, natural pace from the left third of the frame to the right third. Timeline: 0.0-1.0 s: the character stands relaxed in profile at the left third of the frame, arms resting at the sides, weight even on both feet. 1.0-7.0 s: the character walks with six steady, natural steps toward the right, staying fully inside the frame: the leading heel touches the ground first, the foot rolls flat, the weight shifts smoothly over the supporting leg, the back foot pushes off with the toes, the opposite arm swings forward while the hips and shoulders counter-rotate gently, and the head stays level with the gaze forward. 7.0-8.0 s: the character slows and comes to a relaxed stop near the right third of the frame with the feet together.",
+            "attempts": 1,
+            "files": [],
+            "error": "File not found: F:\\projects\\Scar of Realities\\asset:Player"
+          }
+        ]
+      }
+    },
+    {
+      "action": "run",
+      "project": "Player_run",
+      "request": {
+        "project": "Player_run",
+        "max_credits": 0,
+        "scenes": [
+          {
+            "prompt": "SIDE-VIEW MOVEMENT REFERENCE, full body. One continuous unbroken shot with a completely fixed, locked-off camera at eye level, exactly perpendicular to the character's line of travel, so the character is always seen in a clean flat side profile, facing right. The full body is visible from head to toe in every frame, with clear margin above the head and below the feet. The character is exactly the same character as the reference image: same face, hair, outfit, colors, proportions and rendering style in every frame. Minimal studio setting: flat matte neutral floor, plain seamless single-color backdrop, identical from the first to the last frame. Soft even studio lighting, gentle contact shadow under the feet. Sounds: quiet studio ambience with soft footsteps and breathing. Action: the character accelerates into a steady run from the left third of the frame and stops at the right third. Timeline: 0.0-0.8 s: the character stands in profile at the left third of the frame in a ready stance, knees slightly bent, arms relaxed. 0.8-1.6 s: two quick accelerating steps forward. 1.6-6.4 s: the character runs at a steady athletic pace toward the right with four full strides: the torso leans slightly forward, the knees drive forward and up, the arms are bent at about ninety degrees and swing in alternation with the legs, each foot lands under the body's center of mass, and there is a clear flight phase between strides when both feet are off the ground. 6.4-8.0 s: two shorter steps to decelerate and a stable standing position near the right third of the frame. The feet never slide on the ground.",
+            "type": "image",
+            "model": "Nano Banana 3",
+            "aspect_ratio": "16:9",
+            "max_credits": 0,
+            "variants": 1,
+            "reference_images": [
+              "F:\\projects\\Scar of Realities\\AI_References\\Characters\\Player\\identity\\Player_reference_sprint_flow.jpg",
+              "F:\\projects\\Scar of Realities\\asset:Player"
+            ]
+          }
+        ]
+      },
+      "generated": {
+        "output_dir": "F:\\tools\\flow-mcp-out\\Player_run",
+        "jobs": [
+          {
+            "id": "d19cdd53",
+            "status": "queued",
+            "project": "F:\\tools\\flow-mcp-out\\Player_run",
+            "scene": "scene-01",
+            "prompt": "SIDE-VIEW MOVEMENT REFERENCE, full body. One continuous unbroken shot with a completely fixed, locked-off camera at eye level, exactly perpendicular to the character's line of travel, so the character is always seen in a clean flat side profile, facing right. The full body is visible from head to toe in every frame, with clear margin above the head and below the feet. The character is exactly the same character as the reference image: same face, hair, outfit, colors, proportions and rendering style in every frame. Minimal studio setting: flat matte neutral floor, plain seamless single-color backdrop, identical from the first to the last frame. Soft even studio lighting, gentle contact shadow under the feet. Sounds: quiet studio ambience with soft footsteps and breathing. Action: the character accelerates into a steady run from the left third of the frame and stops at the right third. Timeline: 0.0-0.8 s: the character stands in profile at the left third of the frame in a ready stance, knees slightly bent, arms relaxed. 0.8-1.6 s: two quick accelerating steps forward. 1.6-6.4 s: the character runs at a steady athletic pace toward the right with four full strides: the torso leans slightly forward, the knees drive forward and up, the arms are bent at about ninety degrees and swing in alternation with the legs, each foot lands under the body's center of mass, and there is a clear flight phase between strides when both feet are off the ground. 6.4-8.0 s: two shorter steps to decelerate and a stable standing position near the right third of the frame. The feet never slide on the ground.",
+            "attempts": 0,
+            "files": []
+          }
+        ]
+      },
+      "jobs": [],
+      "waited": {
+        "finished": true,
+        "pacing": null,
+        "jobs": [
+          {
+            "id": "d19cdd53",
+            "status": "failed",
+            "project": "F:\\tools\\flow-mcp-out\\Player_run",
+            "scene": "scene-01",
+            "prompt": "SIDE-VIEW MOVEMENT REFERENCE, full body. One continuous unbroken shot with a completely fixed, locked-off camera at eye level, exactly perpendicular to the character's line of travel, so the character is always seen in a clean flat side profile, facing right. The full body is visible from head to toe in every frame, with clear margin above the head and below the feet. The character is exactly the same character as the reference image: same face, hair, outfit, colors, proportions and rendering style in every frame. Minimal studio setting: flat matte neutral floor, plain seamless single-color backdrop, identical from the first to the last frame. Soft even studio lighting, gentle contact shadow under the feet. Sounds: quiet studio ambience with soft footsteps and breathing. Action: the character accelerates into a steady run from the left third of the frame and stops at the right third. Timeline: 0.0-0.8 s: the character stands in profile at the left third of the frame in a ready stance, knees slightly bent, arms relaxed. 0.8-1.6 s: two quick accelerating steps forward. 1.6-6.4 s: the character runs at a steady athletic pace toward the right with four full strides: the torso leans slightly forward, the knees drive forward and up, the arms are bent at about ninety degrees and swing in alternation with the legs, each foot lands under the body's center of mass, and there is a clear flight phase between strides when both feet are off the ground. 6.4-8.0 s: two shorter steps to decelerate and a stable standing position near the right third of the frame. The feet never slide on the ground.",
+            "attempts": 1,
+            "files": [],
+            "error": "locator.click: Timeout 8000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('button', { name: 'Upload media', exact: true })\u001b[22m\n\u001b[2m    - locator resolved to <button mat-button=\"\" type=\"button\" flow-button=\"\" _ngcontent-ng-c3310295301=\"\" mat-ripple-loader-uninitialized=\"\" mat-ripple-loader-class-name=\"mat-mdc-button-ripple\" class=\"mdc-button mat-mdc-button-base mat-mdc-tooltip-trigger sidebar-upload-btn mat-mdc-button mat-unthemed flow-button-transparent flow-button-medium flow-button-no-touch-target mat-mdc-tooltip-disabled\">…</button>\u001b[22m\n\u001b[2m  - attempting click action\u001b[22m\n\u001b[2m    - waiting for element to be visible, enabled and stable\u001b[22m\n"
+          }
+        ]
+      }
+    },
+    {
+      "action": "jump_land",
+      "project": "Player_jump_land",
+      "request": {
+        "project": "Player_jump_land",
+        "max_credits": 0,
+        "scenes": [
+          {
+            "prompt": "SIDE-VIEW MOVEMENT REFERENCE, full body. One continuous unbroken shot with a completely fixed, locked-off camera at eye level, exactly perpendicular to the character's plane of motion, so the character is always seen in a clean flat side profile, facing right. The camera frames the full body from head to toe with extra headroom above the head and margin below the feet, so the whole body stays visible even at the highest point of the jump. The character is exactly the same character as the reference image: same face, hair, outfit, colors, proportions and rendering style in every frame. Minimal studio setting: flat matte neutral floor, plain seamless single-color backdrop, identical from the first to the last frame. Soft even studio lighting, gentle contact shadow under the feet. Sounds: quiet studio ambience, a soft foot scuff and the sound of the landing. Action: a vertical jump in place with anticipation, takeoff, apex, landing and recovery. Timeline: 0.0-1.2 s: the character stands in profile in the center of the frame, feet shoulder-width apart, arms relaxed. 1.2-2.1 s: anticipation crouch: hips drop, knees bend, torso leans forward, both arms swing back behind the body. 2.1-2.7 s: jumps straight up off both feet, legs extend fully, arms swing forward and up. 2.7-3.5 s: airborne at the apex: knees tuck slightly, arms raised for balance. 3.5-4.2 s: descends with the legs extending down and the feet reaching for the floor. 4.2-4.9 s: lands on both feet, toes first then heels, knees bend deeply to absorb the impact, hips drop, torso leans forward, arms come forward for balance. 4.9-8.0 s: slowly extends back to an upright relaxed stand in the center of the frame.",
+            "type": "image",
+            "model": "Nano Banana 3",
+            "aspect_ratio": "16:9",
+            "max_credits": 0,
+            "variants": 1,
+            "reference_images": [
+              "F:\\projects\\Scar of Realities\\AI_References\\Characters\\Player\\identity\\Player_reference_sprint_flow.jpg",
+              "F:\\projects\\Scar of Realities\\asset:Player"
+            ]
+          }
+        ]
+      },
+      "generated": {
+        "output_dir": "F:\\tools\\flow-mcp-out\\Player_jump_land",
+        "jobs": [
+          {
+            "id": "8434e422",
+            "status": "queued",
+            "project": "F:\\tools\\flow-mcp-out\\Player_jump_land",
+            "scene": "scene-01",
+            "prompt": "SIDE-VIEW MOVEMENT REFERENCE, full body. One continuous unbroken shot with a completely fixed, locked-off camera at eye level, exactly perpendicular to the character's plane of motion, so the character is always seen in a clean flat side profile, facing right. The camera frames the full body from head to toe with extra headroom above the head and margin below the feet, so the whole body stays visible even at the highest point of the jump. The character is exactly the same character as the reference image: same face, hair, outfit, colors, proportions and rendering style in every frame. Minimal studio setting: flat matte neutral floor, plain seamless single-color backdrop, identical from the first to the last frame. Soft even studio lighting, gentle contact shadow under the feet. Sounds: quiet studio ambience, a soft foot scuff and the sound of the landing. Action: a vertical jump in place with anticipation, takeoff, apex, landing and recovery. Timeline: 0.0-1.2 s: the character stands in profile in the center of the frame, feet shoulder-width apart, arms relaxed. 1.2-2.1 s: anticipation crouch: hips drop, knees bend, torso leans forward, both arms swing back behind the body. 2.1-2.7 s: jumps straight up off both feet, legs extend fully, arms swing forward and up. 2.7-3.5 s: airborne at the apex: knees tuck slightly, arms raised for balance. 3.5-4.2 s: descends with the legs extending down and the feet reaching for the floor. 4.2-4.9 s: lands on both feet, toes first then heels, knees bend deeply to absorb the impact, hips drop, torso leans forward, arms come forward for balance. 4.9-8.0 s: slowly extends back to an upright relaxed stand in the center of the frame.",
+            "attempts": 0,
+            "files": []
+          }
+        ]
+      },
+      "jobs": []
+    }
+  ]
+}

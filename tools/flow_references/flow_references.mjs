@@ -44,12 +44,21 @@ const LIBRARY_PATH = join(DEST_ROOT, "prompt_library.json");
 const library = JSON.parse(readFileSync(LIBRARY_PATH, "utf8"));
 const defaults = library.defaults;
 
+// Tipo de medio: "video" (por defecto, cuesta créditos) o "image" (0 créditos).
+const mediaType = String(option("type", defaults.type));
+const isImage = mediaType === "image";
+const imageModel = defaults.image_model ?? "Nano Banana 3";
 const resolution = String(option("resolution", defaults.resolution));
 const duration = Number(option("duration", defaults.duration));
-const maxCredits = Number(option("max-credits", defaults.max_credits));
+const maxCredits = Number(option("max-credits", isImage ? 0 : defaults.max_credits));
 const variantsMode = String(option("variations", "first"));
 const only = option("only", undefined);
 const onlySet = typeof only === "string" ? new Set(only.split(",").map((s) => s.trim()).filter(Boolean)) : null;
+// Referencias extra: cada `--reference <ruta>` se adjunta además de la identidad.
+const extraReferences = [];
+for (let i = 0; i < argv.length; i++) {
+  if (argv[i] === "--reference" && argv[i + 1] && !argv[i + 1].startsWith("--")) extraReferences.push(argv[i + 1]);
+}
 
 function sha256(text) {
   return createHash("sha256").update(text).digest("hex");
@@ -71,9 +80,16 @@ function timestamp() {
 const OBSERVED_CREDITS_8S_360P = 50;
 const UNMEASURED_720P_FACTOR = 3;
 function estimateCredits(seconds, res) {
+  // Las imágenes con Nano Banana 3 cuestan 0 créditos.
+  if (isImage) return 0;
   const base = (OBSERVED_CREDITS_8S_360P * seconds) / 8;
   const scaled = res === "720p" ? base * UNMEASURED_720P_FACTOR : base;
   return Math.ceil(scaled);
+}
+
+// Nombre base del archivo por variación: `walk_v1` (vídeo) o `walk_v1_still` (imagen).
+function artifactBaseName(variation) {
+  return isImage ? `${variation.id}_still` : variation.id;
 }
 
 function selectedActions() {
@@ -82,8 +98,12 @@ function selectedActions() {
 
 function selectedScenes() {
   const scenes = [];
+  const variationId = option("variation", undefined);
   for (const action of selectedActions()) {
-    const variations = variantsMode === "all" ? action.variations : action.variations.slice(0, 1);
+    let variations = variantsMode === "all" ? action.variations : action.variations.slice(0, 1);
+    if (typeof variationId === "string") {
+      variations = action.variations.filter((variation) => variation.id === variationId);
+    }
     for (const variation of variations) {
       scenes.push({ action, variation });
     }
@@ -108,8 +128,18 @@ class FlowClient {
     this.pending = new Map();
     this.buffer = "";
     this.stderr = "";
+    // Se conecta al servidor dueño de flow-mcp si ya existe (por ejemplo el que
+    // lanza Deep Harness en 8787) compartiendo el token de FLOW_MCP_HOME; si no,
+    // este proceso pasa a ser el dueño. FLOW_MCP_TAB fija la pestaña de Flow por
+    // ID de proyecto: con varias pestañas abiertas, flow-mcp usa la primera que
+    // encuentre y conviene fijarla.
     this.child = spawn(process.execPath, [SERVER_ENTRY], {
-      env: { ...process.env, FLOW_MCP_HOME: FLOW_HOME, FLOW_MCP_OUTPUT: FLOW_OUTPUT },
+      env: {
+        ...process.env,
+        FLOW_MCP_HOME: FLOW_HOME,
+        FLOW_MCP_OUTPUT: FLOW_OUTPUT,
+        ...(process.env.FLOW_MCP_TAB ? { FLOW_MCP_TAB: process.env.FLOW_MCP_TAB } : {}),
+      },
       stdio: ["pipe", "pipe", "pipe"],
     });
     this.child.stdout.on("data", (chunk) => this.onData(chunk));
@@ -191,7 +221,11 @@ function printStatus(status) {
 
 function printPlan(scenes) {
   console.log(`Personaje: ${character}`);
-  console.log(`Modelo: ${defaults.model} | ${resolution} | ${duration} s | límite por escena: ${maxCredits} créditos`);
+  if (isImage) {
+    console.log(`Tipo: imagen (still) | Modelo: ${imageModel} | ${defaults.aspect_ratio} | límite por escena: 0 créditos`);
+  } else {
+    console.log(`Tipo: vídeo | Modelo: ${defaults.model} | ${resolution} | ${duration} s | límite por escena: ${maxCredits} créditos`);
+  }
   console.log(`Variaciones: ${variantsMode} | biblioteca: ${relative(REPO_ROOT, LIBRARY_PATH)}`);
   console.log("");
   console.log("Acción                 | id               | carpeta      | créditos estimados");
@@ -205,12 +239,56 @@ function printPlan(scenes) {
     );
   }
   console.log("");
-  console.log(`TOTAL: ${scenes.length} clips, ${total} créditos estimados`);
-  console.log(`(Estimación con la cotización observada: 8 s a 360p con Omni 1.2 Flash = 50 créditos; 720p = cota 3x sin medir. La tarifa real la fija Flow.)`);
+  if (isImage) {
+    console.log(`TOTAL: ${scenes.length} imágenes clave, 0 créditos`);
+    console.log("(Nano Banana 3: las imágenes cuestan 0 créditos en Flow.)");
+  } else {
+    console.log(`TOTAL: ${scenes.length} clips, ${total} créditos estimados`);
+    console.log(`(Estimación con la cotización observada: 8 s a 360p con Omni 1.2 Flash = 50 créditos; 720p = cota 3x sin medir. La tarifa real la fija Flow.)`);
+  }
   if (estimateCredits(duration, resolution) > maxCredits) {
     console.log(`AVISO: el coste estimado por clip (${estimateCredits(duration, resolution)}) supera --max-credits (${maxCredits}): Flow omitiría todas las escenas sin gastar.`);
   }
   return total;
+}
+
+// Llama a una herramienta que puede responder `still_working` + task_id y espera
+// el resultado con flow_wait dentro del mismo proceso.
+async function patientCall(client, name, args) {
+  let data = (await client.tool(name, args)).data;
+  for (let round = 0; round < 30 && data && data.still_working && data.task_id; round++) {
+    const taskId = data.task_id;
+    const waited = (await client.tool("flow_wait", { job_ids: [taskId], timeout_seconds: 35 })).data;
+    const task = (waited.tasks ?? []).find((t) => t.task_id === taskId);
+    if (task && task.status === "done") return task.result;
+    if (task && task.status === "failed") throw new Error(`${name}: ${task.error}`);
+  }
+  return data;
+}
+
+async function runAssets() {
+  await withClient(async (client) => {
+    const data = await patientCall(client, "flow_assets", {});
+    console.log(JSON.stringify(data, null, 2));
+  });
+}
+
+// Descarga media ya existente en el proyecto de Flow (gratis, sin regenerar).
+async function runDownload() {
+  const project = String(option("project", "Player_recovered"));
+  const titles = String(option("assets", ""))
+    .split(";")
+    .map((title) => title.trim())
+    .filter(Boolean);
+  const quality = String(option("quality", "original"));
+  if (!titles.length) {
+    console.error('ERROR: faltan los títulos: --assets "título1;título2"');
+    process.exit(2);
+  }
+  await withClient(async (client) => {
+    const data = await patientCall(client, "flow_download", { project, assets: titles, quality });
+    console.log(JSON.stringify(data, null, 2));
+  });
 }
 
 async function withClient(fn) {
@@ -297,10 +375,12 @@ async function runGenerate() {
       budget,
       estimated_total: estimatedTotal,
       max_credits_per_clip: maxCredits,
-      model: defaults.model,
-      resolution,
-      duration_seconds: duration,
+      media_type: mediaType,
+      model: isImage ? imageModel : defaults.model,
+      resolution: isImage ? null : resolution,
+      duration_seconds: isImage ? null : duration,
       aspect_ratio: defaults.aspect_ratio,
+      extra_references: extraReferences,
       scenes: [],
     };
     const saveRunLog = () => writeFileSync(runLogPath, JSON.stringify(runLog, null, 2));
@@ -315,30 +395,64 @@ async function runGenerate() {
       let toGenerate = pendingScenes;
       if (!flag("allow-duplicate")) {
         toGenerate = pendingScenes.filter(({ variation }) => {
-          const exists = readdirSync(destination).some((f) => f.startsWith(variation.id + ".") || f.startsWith(variation.id + "-"));
-          if (exists) console.log(`OMITIDO (ya existe): ${action.folder}/${variation.id}.*`);
+          const baseName = artifactBaseName(variation);
+          // Solo cuentan los medios (no los .json de metadatos ni los .failed.json).
+          const exists = readdirSync(destination).some(
+            (f) =>
+              !f.endsWith(".json") &&
+              (f.startsWith(baseName + ".") || f.startsWith(baseName + "-")),
+          );
+          if (exists) console.log(`OMITIDO (ya existe): ${action.folder}/${baseName}.*`);
           return !exists;
         });
       }
       if (!toGenerate.length) continue;
 
       const project = sanitize(`${character}_${action.action}`);
-      const request = {
-        project,
-        max_credits: maxCredits,
-        scenes: toGenerate.map(({ variation }) => ({
-          prompt: variation.prompt,
-          type: "video",
-          model: defaults.model,
-          aspect_ratio: defaults.aspect_ratio,
-          duration,
-          resolution,
-          max_credits: maxCredits,
-          variants: 1,
-          reference_images: [identityPath],
-        })),
-      };
-      console.log(`\n>>> Solicitando ${toGenerate.length} clip(s) de la acción "${action.action_es}" (límite ${maxCredits} créditos/clip)...`);
+      // Referencias: la identidad principal (por defecto asset:Player) y las extra
+      // que el usuario pase con --reference (p. ej. su imagen generada).
+      // OJO: un "asset:Nombre" NO es una ruta de archivo y no se resuelve con resolve().
+      for (const ref of extraReferences) {
+        if (!ref.startsWith("asset:") && !existsSync(resolve(ref))) {
+          console.error(`ERROR: no existe la referencia extra ${ref}. No se genera nada.`);
+          process.exit(2);
+        }
+      }
+      const references = [
+        identityPath,
+        ...extraReferences.map((ref) => (ref.startsWith("asset:") ? ref : resolve(ref))),
+      ];
+      const request = isImage
+        ? {
+            project,
+            max_credits: 0,
+            scenes: toGenerate.map(({ variation }) => ({
+              prompt: variation.prompt,
+              type: "image",
+              model: imageModel,
+              aspect_ratio: defaults.aspect_ratio,
+              max_credits: 0,
+              variants: 1,
+              reference_images: references,
+            })),
+          }
+        : {
+            project,
+            max_credits: maxCredits,
+            scenes: toGenerate.map(({ variation }) => ({
+              prompt: variation.prompt,
+              type: "video",
+              model: defaults.model,
+              aspect_ratio: defaults.aspect_ratio,
+              duration,
+              resolution,
+              max_credits: maxCredits,
+              variants: 1,
+              reference_images: references,
+            })),
+          };
+      const noun = isImage ? "imagen(es) clave" : "clip(s)";
+      console.log(`\n>>> Solicitando ${toGenerate.length} ${noun} de la acción "${action.action_es}"...`);
       const generated = await client.tool("flow_generate", request);
       const jobIds = (generated.data.jobs ?? []).map((job) => job.id);
       runLog.scenes.push({ action: action.action, project, request, generated: generated.data, jobs: [] });
@@ -371,13 +485,13 @@ async function runGenerate() {
         const files = job.files ?? [];
         if (job.status !== "done" || !files.length) {
           console.error(`FALLÓ ${variation.id}: estado=${job.status} error=${job.error ?? ""} nota=${job.note ?? ""}`);
-          const failedPath = freePath(destination, variation.id, ".failed.json");
+          const failedPath = freePath(destination, artifactBaseName(variation), ".failed.json");
           writeFileSync(failedPath, JSON.stringify({ job, request_prompt: variation.prompt }, null, 2));
           continue;
         }
         const sourceFile = files[0];
         const extension = sourceFile.slice(sourceFile.lastIndexOf("."));
-        const targetVideo = freePath(destination, variation.id, extension);
+        const targetVideo = freePath(destination, artifactBaseName(variation), extension);
         try {
           copyFileSync(sourceFile, targetVideo, fsConstants.COPYFILE_EXCL);
         } catch (error) {
@@ -394,13 +508,14 @@ async function runGenerate() {
           intended_use_es: "Material de referencia para captura de movimiento y retargeting en Unreal Engine. No es una animación esquelética final.",
           prompt_original: variation.prompt,
           prompt_sent_to_flow: job.prompt,
-          model: defaults.model,
-          type: "video",
+          model: isImage ? imageModel : defaults.model,
+          type: mediaType,
           aspect_ratio: defaults.aspect_ratio,
-          resolution,
-          duration_seconds: duration,
+          resolution: isImage ? null : resolution,
+          duration_seconds: isImage ? null : duration,
           max_credits_per_clip: maxCredits,
           variants: 1,
+          reference_images: references,
           identity_reference: identityPath,
           identity_reference_sha256: identityHash,
           identity_portrait: library.identity_portrait ?? null,
@@ -431,10 +546,12 @@ function sanitize(text) {
   return text.replace(/[^A-Za-z0-9_\-]/g, "_");
 }
 
-if (!["status", "plan", "generate"].includes(command)) {
-  console.error(`Comando desconocido: ${command}. Usa status, plan o generate.`);
+if (!["status", "plan", "generate", "assets", "download"].includes(command)) {
+  console.error(`Comando desconocido: ${command}. Usa status, plan, generate, assets o download.`);
   process.exit(2);
 }
 if (command === "status") await runStatus();
 else if (command === "plan") printPlan(selectedScenes());
+else if (command === "assets") await runAssets();
+else if (command === "download") await runDownload();
 else await runGenerate();

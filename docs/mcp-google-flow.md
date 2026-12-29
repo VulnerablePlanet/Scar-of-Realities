@@ -34,6 +34,7 @@ entrada `mcp-manager` → `servers.flow`:
         env:
           FLOW_MCP_HOME: 'F:\tools\flow-mcp-home'
           FLOW_MCP_OUTPUT: 'F:\tools\flow-mcp-out'
+          FLOW_MCP_TAB: '55f352d1-8a07-4d22-9bec-cb0e9b49c1b6'
         enabled: true
         toolCallTimeoutMs: 60000
         startupTimeoutMs: 30000
@@ -41,6 +42,13 @@ entrada `mcp-manager` → `servers.flow`:
 
 La misma entrada se añadió al perfil `web`. Hay copias de seguridad
 `cordis.patch.yml.bak-*` junto a cada perfil.
+
+`FLOW_MCP_TAB` fija la pestaña de Flow por un fragmento de su URL (ID del
+proyecto): con varias pestañas de Flow abiertas, flow-mcp usa la primera que
+encuentra y puede acabar operando en otro proyecto. Ojo: el proyecto
+`55f352d1-8a07-4d22-9bec-cb0e9b49c1b6` desapareció más tarde ("Project not
+found") mientras la cuenta compartida seguía en uso; si se crea otro proyecto hay
+que actualizar ese ID en la configuración y en `AI_References/README.md`.
 
 Verificado: Deep Harness recargó la configuración en caliente y registró las
 23 herramientas `mcp__flow__*` (`flow_status`, `flow_generate`, `flow_wait`,
@@ -93,22 +101,29 @@ recargar); no se intenta eludir la comprobación de créditos de Flow.
 generó una imagen del personaje en otro proyecto de Flow ("Dec 29 - 13:36") y
 se guardó como `AI_References/Characters/Player/identity/
 Player_reference_sprint_flow.jpg` (2720×1530). Es un still, no un vídeo: el
-límite de créditos solo afecta a las generaciones de vídeo.
+límite de créditos solo afecta a las generaciones de vídeo. Con el orquestador
+se generaron además **6 imágenes clave gratis** (caminar, correr, saltar,
+caer, golpe, rodar) en `AI_References/Characters/Player/<carpeta>/`; la de
+esquivar falló en Flow y el proyecto desapareció después ("Project not found")
+mientras la cuenta compartida cambiaba de nombre visible. Ver
+`AI_References/README.md`.
 
-### Parche local de flow-mcp
+### Parches locales de flow-mcp
 
-La versión 0.4.6 buscaba el saldo en un enlace `Google Flow credits` y el plan
-en el texto del botón "Account details". Con la UI actual de Flow (y la
-extensión que la modifica), `readAccount` lee el rótulo visible
-`.credit-cost-label` del panel (`#bunny-popup-credits-line` o, si no, el enlace
-antiguo) y el botón del plan. Parche aplicado en
-`F:\tools\flow-mcp\src\flow.ts` (función `readAccount` y rama `detailed` de
-`getFlowState`) y recompilado con `npm run build`.
+1. **Lectura de cuenta** (`readAccount` y rama `detailed` de `getFlowState` en
+   `F:\tools\flow-mcp\src\flow.ts`): la 0.4.6 buscaba el saldo en un enlace
+   `Google Flow credits` y el plan en el texto de "Account details". Ahora lee
+   `#bunny-popup-credits-line` (o el enlace antiguo) y el botón del plan, con
+   reintentos porque el panel tarda en inyectarse tras recargar.
+2. **Cotización** (`applySettings` en el mismo archivo): se leía de un enlace
+   `"N credits"`, pero Flow la muestra en `.credit-cost-label` ("Generating will
+   use N credits"). Se espera al popover, se reintenta la lectura y se extrae el
+   primer número seguido de "credit(s)".
+3. **Conexión CDP** (`F:\tools\flow-mcp\src\chrome.ts`): `connectOverCDP` con
+   `timeout: 90000` en vez de los 30 s por defecto, porque la conexión a veces
+   tardaba más de 30 s con la ventana ocupada.
 
-Segundo parche local en el mismo archivo (`applySettings`): la cotización de
-créditos se leía de un enlace `"N credits"`, pero ahora Flow la muestra en el
-rótulo visible `.credit-cost-label` ("Generating will use N credits"). Se lee
-ese rótulo y se extrae el primer número seguido de "credit(s)".
+Cada parche se recompila con `npm run build` en `F:\tools\flow-mcp`.
 
 ## Por qué flow-mcp y no mcp-veo3
 
