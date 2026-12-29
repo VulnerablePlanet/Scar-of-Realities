@@ -1,0 +1,83 @@
+{
+  "started_at": "2026-12-29T21:01:47.549Z",
+  "character": "Player",
+  "identity_reference": "F:\\projects\\Scar of Realities\\AI_References\\Characters\\Player\\identity\\Player_reference_sprint_flow.jpg",
+  "identity_reference_sha256": "00c93c4036ba9a6b52a58e6f3e4b1459a4927e497e0bd044263f7519df6772e2",
+  "identity_portrait": "AI_References/Characters/Player/identity/Player_portrait.jpeg",
+  "status_before": {
+    "url": "https://flow.google.com/project/95e4f837-0719-4f79-8393-e7efef09d26a",
+    "signedIn": true,
+    "inProject": true,
+    "plan": "Google Ultra Plan 20x",
+    "credits_remaining": 999999,
+    "composer": "🍌 Nano Banana 3 crop_16_9 x1"
+  },
+  "budget": 0,
+  "estimated_total": 0,
+  "max_credits_per_clip": 0,
+  "media_type": "image",
+  "model": "Nano Banana 3",
+  "resolution": null,
+  "duration_seconds": null,
+  "aspect_ratio": "16:9",
+  "extra_references": [
+    "asset:Player"
+  ],
+  "scenes": [
+    {
+      "action": "run",
+      "project": "Player_run",
+      "request": {
+        "project": "Player_run",
+        "max_credits": 0,
+        "scenes": [
+          {
+            "prompt": "SIDE-VIEW MOVEMENT REFERENCE, full body. One continuous unbroken shot with a completely fixed, locked-off camera at eye level, exactly perpendicular to the character's line of travel, so the character is always seen in a clean flat side profile, facing right. The full body is visible from head to toe in every frame, with clear margin above the head and below the feet. The character is exactly the same character as the reference image: same face, hair, outfit, colors, proportions and rendering style in every frame. Minimal studio setting: flat matte neutral floor, plain seamless single-color backdrop, identical from the first to the last frame. Soft even studio lighting, gentle contact shadow under the feet. Sounds: quiet studio ambience with soft footsteps, a sharp breath and a skid. Action: an explosive start, three sprint strides and a hard braking stop. Timeline: 0.0-0.6 s: the character stands in profile at the left third of the frame. 0.6-1.4 s: the character leans forward and pushes off into a quick sprint start. 1.4-5.6 s: three powerful sprint strides toward the right: strong forward lean, high knee drive, elbows bent and pumping, feet striking under the hips, a long flight phase between strides. 5.6-7.0 s: the character brakes by planting the front foot, hips drop, arms open outward for balance, the torso tilts slightly back. 7.0-8.0 s: recovers to an upright relaxed stand near the right third of the frame.",
+            "type": "image",
+            "model": "Nano Banana 3",
+            "aspect_ratio": "16:9",
+            "max_credits": 0,
+            "variants": 1,
+            "reference_images": [
+              "F:\\projects\\Scar of Realities\\AI_References\\Characters\\Player\\identity\\Player_reference_sprint_flow.jpg",
+              "asset:Player"
+            ]
+          }
+        ]
+      },
+      "generated": {
+        "output_dir": "F:\\tools\\flow-mcp-out\\Player_run",
+        "jobs": [
+          {
+            "id": "3eac7b02",
+            "status": "running",
+            "project": "F:\\tools\\flow-mcp-out\\Player_run",
+            "scene": "scene-02",
+            "prompt": "SIDE-VIEW MOVEMENT REFERENCE, full body. One continuous unbroken shot with a completely fixed, locked-off camera at eye level, exactly perpendicular to the character's line of travel, so the character is always seen in a clean flat side profile, facing right. The full body is visible from head to toe in every frame, with clear margin above the head and below the feet. The character is exactly the same character as the reference image: same face, hair, outfit, colors, proportions and rendering style in every frame. Minimal studio setting: flat matte neutral floor, plain seamless single-color backdrop, identical from the first to the last frame. Soft even studio lighting, gentle contact shadow under the feet. Sounds: quiet studio ambience with soft footsteps, a sharp breath and a skid. Action: an explosive start, three sprint strides and a hard braking stop. Timeline: 0.0-0.6 s: the character stands in profile at the left third of the frame. 0.6-1.4 s: the character leans forward and pushes off into a quick sprint start. 1.4-5.6 s: three powerful sprint strides toward the right: strong forward lean, high knee drive, elbows bent and pumping, feet striking under the hips, a long flight phase between strides. 5.6-7.0 s: the character brakes by planting the front foot, hips drop, arms open outward for balance, the torso tilts slightly back. 7.0-8.0 s: recovers to an upright relaxed stand near the right third of the frame. CHARACTER LOCK — Player must match the reference image exactly, as if copying it: same head shape and size, same face, same eyes, same hair, same skin, same build and proportions, same clothing items in the same colours, same hands, and the same rendering style and level of realism as the reference. Never redesign, restyle, re-proportion, re-age or re-colour them, and never swap an item for a similar one. Player is exactly: Player, a scrappy gray humanoid alien mascot in the style of a PS2-era 3D platformer hero. Oversized rounded head with a tall forehead, two huge glossy black almond-shaped eyes with bright white catchlights, a tiny flat nose and a wide cheeky grin with small pointed teeth. Two thin antennae with glowing magenta tips curve back from the top of the head. Smooth slate-gray skin with a cool lavender sheen. Short slim torso, long thin arms with oversized three-fingered hands, short legs and big rounded feet. He wears a tattered neon-purple vest with a teal collar and a small glowing rainbow crystal pendant. Bold dark ink outlines, chunky cartoon proportions, exaggerated silhouette, expressive and energetic pose. Vibrant psychedelic cosmic palette: magenta, cyan, orange and lime over deep purple space swirls. Painterly hand-drawn textures, flat cel shading, thick ink contours..",
+            "attempts": 1,
+            "files": []
+          }
+        ]
+      },
+      "jobs": [],
+      "waited": {
+        "finished": true,
+        "pacing": null,
+        "jobs": [
+          {
+            "id": "3eac7b02",
+            "status": "failed",
+            "project": "F:\\tools\\flow-mcp-out\\Player_run",
+            "scene": "scene-02",
+            "prompt": "SIDE-VIEW MOVEMENT REFERENCE, full body. One continuous unbroken shot with a completely fixed, locked-off camera at eye level, exactly perpendicular to the character's line of travel, so the character is always seen in a clean flat side profile, facing right. The full body is visible from head to toe in every frame, with clear margin above the head and below the feet. The character is exactly the same character as the reference image: same face, hair, outfit, colors, proportions and rendering style in every frame. Minimal studio setting: flat matte neutral floor, plain seamless single-color backdrop, identical from the first to the last frame. Soft even studio lighting, gentle contact shadow under the feet. Sounds: quiet studio ambience with soft footsteps, a sharp breath and a skid. Action: an explosive start, three sprint strides and a hard braking stop. Timeline: 0.0-0.6 s: the character stands in profile at the left third of the frame. 0.6-1.4 s: the character leans forward and pushes off into a quick sprint start. 1.4-5.6 s: three powerful sprint strides toward the right: strong forward lean, high knee drive, elbows bent and pumping, feet striking under the hips, a long flight phase between strides. 5.6-7.0 s: the character brakes by planting the front foot, hips drop, arms open outward for balance, the torso tilts slightly back. 7.0-8.0 s: recovers to an upright relaxed stand near the right third of the frame. CHARACTER LOCK — Player must match the reference image exactly, as if copying it: same head shape and size, same face, same eyes, same hair, same skin, same build and proportions, same clothing items in the same colours, same hands, and the same rendering style and level of realism as the reference. Never redesign, restyle, re-proportion, re-age or re-colour them, and never swap an item for a similar one. Player is exactly: Player, a scrappy gray humanoid alien mascot in the style of a PS2-era 3D platformer hero. Oversized rounded head with a tall forehead, two huge glossy black almond-shaped eyes with bright white catchlights, a tiny flat nose and a wide cheeky grin with small pointed teeth. Two thin antennae with glowing magenta tips curve back from the top of the head. Smooth slate-gray skin with a cool lavender sheen. Short slim torso, long thin arms with oversized three-fingered hands, short legs and big rounded feet. He wears a tattered neon-purple vest with a teal collar and a small glowing rainbow crystal pendant. Bold dark ink outlines, chunky cartoon proportions, exaggerated silhouette, expressive and energetic pose. Vibrant psychedelic cosmic palette: magenta, cyan, orange and lime over deep purple space swirls. Painterly hand-drawn textures, flat cel shading, thick ink contours..",
+            "attempts": 1,
+            "credits": 0,
+            "files": [],
+            "error": "Flow's tile menu did not open."
+          }
+        ]
+      }
+    }
+  ],
+  "finished_at": "2026-12-29T21:03:53.876Z"
+}

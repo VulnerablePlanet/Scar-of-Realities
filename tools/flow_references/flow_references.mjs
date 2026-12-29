@@ -3,10 +3,16 @@
 //
 // Uso:
 //   node tools/flow_references/flow_references.mjs status
-//   node tools/flow_references/flow_references.mjs plan [--variations first|all] [--resolution 360p|720p]
-//   node tools/flow_references/flow_references.mjs generate --identity <imagen> --authorize --budget <creditos>
-//        [--variations first|all] [--resolution 360p|720p] [--duration 8] [--max-credits 10]
-//        [--only walk,run] [--allow-duplicate]
+//   node tools/flow_references/flow_references.mjs plan [--type image|video] [--variations first|all]
+//        [--resolution 360p|720p]
+//   node tools/flow_references/flow_references.mjs generate --authorize --budget <creditos>
+//        [--type image|video] [--identity <asset:Player | imagen>] [--reference <asset o imagen>]...
+//        [--variations first|all] [--variation <id>] [--resolution 360p|720p] [--duration 8]
+//        [--max-credits 60] [--only walk,run] [--allow-duplicate]
+//   node tools/flow_references/flow_references.mjs assets
+//   node tools/flow_references/flow_references.mjs download --project <carpeta> --assets "titulo1;titulo2"
+//   node tools/flow_references/flow_references.mjs new-project --title "Nombre"
+//   node tools/flow_references/flow_references.mjs character --name Player
 //
 // Seguridad: NO gasta créditos salvo con --authorize, comprueba créditos y proyecto abiertos antes de
 // generar, limita el gasto por escena (max_credits) y por ejecución (--budget), descarga/organiza por
@@ -266,6 +272,29 @@ async function patientCall(client, name, args) {
   return data;
 }
 
+// Crea (o abre) un proyecto nuevo en Flow, gratis (0 créditos).
+async function runNewProject() {
+  const title = String(option("title", "Scar of Realities - Player Animation References"));
+  await withClient(async (client) => {
+    const data = await patientCall(client, "flow_new_project", { title });
+    console.log(JSON.stringify(data, null, 2));
+  });
+}
+
+// Crea el personaje reutilizable de Flow a partir de la descripción de la biblioteca (gratis).
+async function runCharacter() {
+  const name = String(option("name", character));
+  const describe = String(option("describe", library.character_description_en ?? ""));
+  if (!describe) {
+    console.error("ERROR: no hay descripción del personaje (character_description_en en la biblioteca).");
+    process.exit(2);
+  }
+  await withClient(async (client) => {
+    const data = await patientCall(client, "flow_character", { name, describe });
+    console.log(JSON.stringify(data, null, 2));
+  });
+}
+
 async function runAssets() {
   await withClient(async (client) => {
     const data = await patientCall(client, "flow_assets", {});
@@ -353,13 +382,19 @@ async function runGenerate() {
       console.error("ERROR: no hay un proyecto de Flow abierto (inicia sesión y abre/crea un proyecto en la ventana de Chrome de flow-mcp). No se genera nada.");
       process.exit(3);
     }
-    if (typeof status.flow?.credits_remaining !== "number") {
-      console.error("ERROR: no se pudieron leer los créditos restantes. No se genera nada.");
-      process.exit(3);
-    }
-    if (estimatedTotal > status.flow.credits_remaining) {
-      console.error(`ERROR: el coste estimado (${estimatedTotal}) supera los créditos disponibles (${status.flow.credits_remaining}). No se genera nada.`);
-      process.exit(3);
+    if (isImage) {
+      // Las imágenes (Nano Banana 3) cuestan 0 créditos: no se exige saldo.
+      // Cada escena va además con max_credits: 0, así que no puede gastarse nada.
+      console.log("Tipo imagen: 0 créditos; no se exige saldo para generar.");
+    } else {
+      if (typeof status.flow?.credits_remaining !== "number") {
+        console.error("ERROR: no se pudieron leer los créditos restantes. No se genera nada.");
+        process.exit(3);
+      }
+      if (estimatedTotal > status.flow.credits_remaining) {
+        console.error(`ERROR: el coste estimado (${estimatedTotal}) supera los créditos disponibles (${status.flow.credits_remaining}). No se genera nada.`);
+        process.exit(3);
+      }
     }
 
     const runDir = join(DEST_ROOT, "_runs");
@@ -546,12 +581,14 @@ function sanitize(text) {
   return text.replace(/[^A-Za-z0-9_\-]/g, "_");
 }
 
-if (!["status", "plan", "generate", "assets", "download"].includes(command)) {
-  console.error(`Comando desconocido: ${command}. Usa status, plan, generate, assets o download.`);
+if (!["status", "plan", "generate", "assets", "download", "new-project", "character"].includes(command)) {
+  console.error(`Comando desconocido: ${command}. Usa status, plan, generate, assets, download, new-project o character.`);
   process.exit(2);
 }
 if (command === "status") await runStatus();
 else if (command === "plan") printPlan(selectedScenes());
 else if (command === "assets") await runAssets();
 else if (command === "download") await runDownload();
+else if (command === "new-project") await runNewProject();
+else if (command === "character") await runCharacter();
 else await runGenerate();

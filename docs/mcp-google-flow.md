@@ -67,7 +67,9 @@ Ojo: el campo `signedIn` de flow-mcp es una heurística por URL (puede decir
 `true` con la página de inicio y el botón "Sign in" a la vista).
 
 Proyecto creado con el MCP: **"Scar of Realities - Player Animation References"**
-(`https://flow.google.com/project/55f352d1-8a07-4d22-9bec-cb0e9b49c1b6`).
+(`https://flow.google.com/project/55f352d1-8a07-4d22-9bec-cb0e9b49c1b6`), que
+luego desapareció; se recreó con el mismo título en
+`https://flow.google.com/project/95e4f837-0719-4f79-8393-e7efef09d26a`.
 
 Personaje `Player` creado en Flow con `flow_character` (gratis, 0 créditos):
 retrato en `F:\tools\flow-mcp-out\_cast\Player.jpeg` y copia en
@@ -103,11 +105,19 @@ generó una imagen del personaje en otro proyecto de Flow ("Dec 29 - 13:36") y
 se guardó como `AI_References/Characters/Player/identity/
 Player_reference_sprint_flow.jpg` (2720×1530). Es un still, no un vídeo: el
 límite de créditos solo afecta a las generaciones de vídeo. Con el orquestador
-se generaron además **6 imágenes clave gratis** (caminar, correr, saltar,
-caer, golpe, rodar) en `AI_References/Characters/Player/<carpeta>/`; la de
-esquivar falló en Flow y el proyecto desapareció después ("Project not found")
-mientras la cuenta compartida cambiaba de nombre visible. Ver
-`AI_References/README.md`.
+se generaron **las 14 imágenes clave gratis** (7 acciones × 2 variaciones) en
+`AI_References/Characters/Player/<carpeta>/` — las 14 son JPEG de 2720×1530,
+0 créditos. Pasos: la primera tanda se hizo en el proyecto
+`55f352d1-8a07-4d22-9bec-cb0e9b49c1b6`, que desapareció ("Project not found")
+mientras la cuenta compartida cambiaba de nombre visible; se creó el proyecto
+`95e4f837-0719-4f79-8393-e7efef09d26a`, se recreó `Player` con `flow_character`
+(gratis) y se generaron el resto. Varias descargas automáticas fallaron y se
+recuperaron gratis con `flow_download`. Al final el contador real de Flow marcaba
+0 créditos y las imágenes (0 créditos) seguían generándose.
+
+Los 14 prompts de vídeo, listos para pegar en Gemini junto con la imagen de
+referencia, están en `AI_References/Characters/Player/VIDEO_PROMPTS.md` y
+`video_prompts.json`.
 
 ### Parches locales de flow-mcp
 

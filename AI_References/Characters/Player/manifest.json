@@ -1,8 +1,8 @@
 {
   "character": "Player",
-  "generated_at": "2026-12-29T20:20:02.178Z",
+  "generated_at": "2026-12-29T21:06:14.426Z",
   "intended_use_es": "Biblioteca de referencias visuales para captura de movimiento y retargeting en Unreal Engine. No son animaciones esqueléticas finales.",
-  "total_media": 6,
+  "total_media": 14,
   "total_credits_charged": 0,
   "items": [
     {
@@ -17,6 +17,21 @@
       "credits_charged": 0,
       "file_bytes": 2203257,
       "file_sha256": "6a09cdb4d0aa0d3b0cd96a13d3183e5c5993646811a4541d92bcd789dac8367d",
+      "width": 2720,
+      "height": 1530
+    },
+    {
+      "id": "run_v2",
+      "action": "run",
+      "action_es": "Correr",
+      "folder": "locomotion",
+      "file": "locomotion/run_v2_still.jpeg",
+      "metadata": "locomotion/run_v2_still.json",
+      "type": "image",
+      "model": "Nano Banana 3",
+      "credits_charged": 0,
+      "file_bytes": 2166880,
+      "file_sha256": "8d90cd42d0589a56d3dcfaf67f97a80a138aaed1fd70f133bcff98a2ee962c70",
       "width": 2720,
       "height": 1530
     },
@@ -36,6 +51,21 @@
       "height": 1530
     },
     {
+      "id": "walk_v2",
+      "action": "walk",
+      "action_es": "Caminar",
+      "folder": "locomotion",
+      "file": "locomotion/walk_v2_still.jpeg",
+      "metadata": "locomotion/walk_v2_still.json",
+      "type": "image",
+      "model": "Nano Banana 3",
+      "credits_charged": 0,
+      "file_bytes": 2199095,
+      "file_sha256": "f9bbbdb6eee5e5409f8992563ea8964d4c3a1c62931fef85f8520ff7adb158df",
+      "width": 2720,
+      "height": 1530
+    },
+    {
       "id": "jump_land_v1",
       "action": "jump_land",
       "action_es": "Saltar y aterrizar",
@@ -47,6 +77,21 @@
       "credits_charged": 0,
       "file_bytes": 2150858,
       "file_sha256": "04d2b7dbf8a7dc259e6f38614b661204c2c1a024635d40e82a653771e165a034",
+      "width": 2720,
+      "height": 1530
+    },
+    {
+      "id": "jump_land_v2",
+      "action": "jump_land",
+      "action_es": "Saltar y aterrizar",
+      "folder": "jumping",
+      "file": "jumping/jump_land_v2_still.jpeg",
+      "metadata": "jumping/jump_land_v2_still.json",
+      "type": "image",
+      "model": "Nano Banana 3",
+      "credits_charged": 0,
+      "file_bytes": 2211751,
+      "file_sha256": "71298ca214e7a39b3cb8790dec37382f68186df935ba793f6b668ce1c72cb4fd",
       "width": 2720,
       "height": 1530
     },
@@ -66,6 +111,21 @@
       "height": 1530
     },
     {
+      "id": "fall_v2",
+      "action": "lose_balance",
+      "action_es": "Perder el equilibrio y caer",
+      "folder": "falling",
+      "file": "falling/fall_v2_still.jpeg",
+      "metadata": "falling/fall_v2_still.json",
+      "type": "image",
+      "model": "Nano Banana 3",
+      "credits_charged": 0,
+      "file_bytes": 2159923,
+      "file_sha256": "e0f5b082c4b2b7e4b7f729a34185f3dcdc854b748953a5d392f035b3825c5e50",
+      "width": 2720,
+      "height": 1530
+    },
+    {
       "id": "hit_v1",
       "action": "hit_react",
       "action_es": "Recibir un golpe y reaccionar",
@@ -81,6 +141,51 @@
       "height": 1530
     },
     {
+      "id": "hit_v2",
+      "action": "hit_react",
+      "action_es": "Recibir un golpe y reaccionar",
+      "folder": "impacts",
+      "file": "impacts/hit_v2_still.jpeg",
+      "metadata": "impacts/hit_v2_still.json",
+      "type": "image",
+      "model": "Nano Banana 3",
+      "credits_charged": 0,
+      "file_bytes": 2161805,
+      "file_sha256": "167a754f0f6a268d3fc50f09e63a623a5b7c46e59c6d1abe87ca2464b6148e15",
+      "width": 2720,
+      "height": 1530
+    },
+    {
+      "id": "dodge_v1",
+      "action": "dodge_attack",
+      "action_es": "Esquivar un ataque",
+      "folder": "dodging",
+      "file": "dodging/dodge_v1_still.jpeg",
+      "metadata": "dodging/dodge_v1_still.json",
+      "type": "image",
+      "model": "Nano Banana 3",
+      "credits_charged": 0,
+      "file_bytes": 2090426,
+      "file_sha256": "457cbb957bdc8b3457e0ce040b85865a269a72bcf93cfac79b48d3ec6409ea67",
+      "width": 2720,
+      "height": 1530
+    },
+    {
+      "id": "dodge_v2",
+      "action": "dodge_attack",
+      "action_es": "Esquivar un ataque",
+      "folder": "dodging",
+      "file": "dodging/dodge_v2_still.jpeg",
+      "metadata": "dodging/dodge_v2_still.json",
+      "type": "image",
+      "model": "Nano Banana 3",
+      "credits_charged": 0,
+      "file_bytes": 2116162,
+      "file_sha256": "e2ec9948d66ce50daa9fefbb8763066ad28be8737d1d7c149caf9cf158160021",
+      "width": 2720,
+      "height": 1530
+    },
+    {
       "id": "roll_v1",
       "action": "roll_recover",
       "action_es": "Rodar y recuperarse",
@@ -92,6 +197,21 @@
       "credits_charged": 0,
       "file_bytes": 2144474,
       "file_sha256": "b7b0c4fe6b169999625e7ba23e0a19bcf325634fbb0474adaeb98248ab7a06d0",
+      "width": 2720,
+      "height": 1530
+    },
+    {
+      "id": "roll_v2",
+      "action": "roll_recover",
+      "action_es": "Rodar y recuperarse",
+      "folder": "dodging",
+      "file": "dodging/roll_v2_still.jpeg",
+      "metadata": "dodging/roll_v2_still.json",
+      "type": "image",
+      "model": "Nano Banana 3",
+      "credits_charged": 0,
+      "file_bytes": 2141285,
+      "file_sha256": "c7d96dedb3e6dd68d5c376300dbfddba7138c37694cf4ca0a230fbbbd3d326d2",
       "width": 2720,
       "height": 1530
     }
@@ -119,6 +239,13 @@
       "error": "locator.waitFor: Timeout 10000ms exceeded."
     },
     {
+      "file": "_runs/failed/dodge_v2_still-2.failed.json",
+      "job_id": "97c50eca",
+      "status": "failed",
+      "credits_charged": 0,
+      "error": "Flow's tile menu did not open."
+    },
+    {
       "file": "_runs/failed/dodge_v2_still.failed.json",
       "job_id": "92489d72",
       "status": "failed",
@@ -126,8 +253,29 @@
       "error": "Could not read the credit cost from Flow (\"\")."
     },
     {
+      "file": "_runs/failed/fall_v2_still.failed.json",
+      "job_id": "dd304770",
+      "status": "failed",
+      "credits_charged": 0,
+      "error": "Flow's tile menu did not open."
+    },
+    {
       "file": "_runs/failed/hit_v1_still.failed.json",
       "job_id": "2ce3e094",
+      "status": "failed",
+      "credits_charged": 0,
+      "error": "Flow's tile menu did not open."
+    },
+    {
+      "file": "_runs/failed/hit_v2_still.failed.json",
+      "job_id": "25665a3e",
+      "status": "failed",
+      "credits_charged": 0,
+      "error": "Flow's tile menu did not open."
+    },
+    {
+      "file": "_runs/failed/jump_land_v2_still.failed.json",
+      "job_id": "fc04ecfb",
       "status": "failed",
       "credits_charged": 0,
       "error": "Flow's tile menu did not open."
@@ -138,6 +286,20 @@
       "status": "failed",
       "credits_charged": null,
       "error": "locator.click: Timeout 8000ms exceeded."
+    },
+    {
+      "file": "_runs/failed/run_v2_still-2.failed.json",
+      "job_id": "3eac7b02",
+      "status": "failed",
+      "credits_charged": 0,
+      "error": "Flow's tile menu did not open."
+    },
+    {
+      "file": "_runs/failed/run_v2_still.failed.json",
+      "job_id": "1ce62c06",
+      "status": "failed",
+      "credits_charged": 0,
+      "error": "page.waitForEvent: Timeout 15000ms exceeded while waiting for event \"filechooser\""
     },
     {
       "file": "_runs/failed/walk_v1.failed.json",
@@ -159,6 +321,13 @@
       "status": "failed",
       "credits_charged": 50,
       "error": "locator.isEnabled: Timeout 30000ms exceeded."
+    },
+    {
+      "file": "_runs/failed/walk_v2_still.failed.json",
+      "job_id": "424b6f9d",
+      "status": "failed",
+      "credits_charged": 0,
+      "error": "Flow's tile menu did not open."
     }
   ]
 }

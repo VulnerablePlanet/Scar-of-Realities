@@ -65,34 +65,39 @@ identidad usada.
   de créditos de Flow. Detalles en
   [docs/mcp-google-flow.md](../../docs/mcp-google-flow.md).
 
-### Imágenes clave (stills): generadas gratis
+### Imágenes clave (stills): 14 de 14 generadas gratis
 
-Las imágenes cuestan **0 créditos**, así que sí se pudieron generar referencias
-visuales con Nano Banana 3, usando la imagen de identidad del usuario y
-`asset:Player`. Hay **6 de 7** acciones principales (todas de 2720×1530, JPEG,
-0 créditos):
+Las imágenes cuestan **0 créditos**, así que se generaron las **14 referencias**
+(7 acciones × 2 variaciones) con Nano Banana 3, usando la imagen de identidad
+del usuario y `asset:Player`. Todas son JPEG de 2720×1530 y costaron 0 créditos:
 
-| Acción | Archivo | Estado |
+| Acción | Variación 1 | Variación 2 |
 |---|---|---|
-| Caminar | `locomotion/walk_v1_still.jpeg` | generada |
-| Correr | `locomotion/run_v1_still.jpeg` | generada |
-| Saltar y aterrizar | `jumping/jump_land_v1_still.jpeg` | generada |
-| Perder el equilibrio y caer | `falling/fall_v1_still.jpeg` | generada |
-| Recibir un golpe y reaccionar | `impacts/hit_v1_still.jpeg` | generada (recuperada con `flow_download`) |
-| Rodar y recuperarse | `dodging/roll_v1_still.jpeg` | generada |
-| Esquivar un ataque | `dodging/dodge_v1_still.*` | **falta** |
+| Caminar | `locomotion/walk_v1_still.jpeg` | `locomotion/walk_v2_still.jpeg` |
+| Correr | `locomotion/run_v1_still.jpeg` | `locomotion/run_v2_still.jpeg` |
+| Saltar y aterrizar | `jumping/jump_land_v1_still.jpeg` | `jumping/jump_land_v2_still.jpeg` |
+| Perder el equilibrio y caer | `falling/fall_v1_still.jpeg` | `falling/fall_v2_still.jpeg` |
+| Recibir un golpe y reaccionar | `impacts/hit_v1_still.jpeg` | `impacts/hit_v2_still.jpeg` |
+| Rodar y recuperarse | `dodging/roll_v1_still.jpeg` | `dodging/roll_v2_still.jpeg` |
+| Esquivar un ataque | `dodging/dodge_v1_still.jpeg` | `dodging/dodge_v2_still.jpeg` |
 
-La de esquiva falló en Flow dos veces ("Sorry, this image failed to generate.
-You have not been charged for this generation") y luego el proyecto de Flow
-desapareció ("Project not found") mientras la cuenta compartida cambiaba de
-nombre visible. Sin gasto ni pérdida de lo ya descargado. Se puede reintentar
-cuando haya un proyecto estable:
+Notas del proceso: la primera tanda se hizo en el proyecto
+`55f352d1-8a07-4d22-9bec-cb0e9b49c1b6`, que desapareció después ("Project not
+found") mientras la cuenta compartida seguía en uso. Se creó el proyecto
+`95e4f837-0719-4f79-8393-e7efef09d26a`, se recreó `Player` con `flow_character`
+(gratis) y se generaron las restantes. Varias descargas automáticas fallaron
+("Flow's tile menu did not open"); los tiles ya generados se recuperaron gratis
+con `flow_download`. Al final el contador real de Flow marcaba 0 créditos, lo que
+no impidió las imágenes (0 créditos).
 
-```powershell
-node tools/flow_references/flow_references.mjs generate --type image `
-  --authorize --budget 0 --only dodge_attack --variation dodge_v2 `
-  --identity "F:\projects\Scar of Realities\AI_References\Characters\Player\identity\Player_reference_sprint_flow.jpg"
-```
+### Prompts de vídeo para Gemini
+
+- `VIDEO_PROMPTS.md`: los 14 prompts de vídeo listos para copiar en Gemini,
+  con la imagen de referencia (`identity/Player_reference_sprint_flow.jpg`), el
+  negative prompt sugerido y la descripción del personaje.
+- `video_prompts.json`: los mismos datos en JSON
+  (id, acción, carpeta, variación, settings, prompt, referencia).
+- Se regeneran con `node tools/flow_references/build_video_prompts.mjs`.
 
 ## Uso de herramientas
 
@@ -118,8 +123,13 @@ node tools/flow_references/flow_references.mjs generate --type image `
 node tools/flow_references/flow_references.mjs assets
 node tools/flow_references/flow_references.mjs download --project Player_hit_react_recover --assets "Alien character hit by punch"
 
-# Reconstruir el inventario.
+# Crear proyecto y personaje en Flow (gratis, 0 créditos).
+node tools/flow_references/flow_references.mjs new-project --title "Scar of Realities - Player Animation References"
+node tools/flow_references/flow_references.mjs character --name Player
+
+# Reconstruir el inventario y el paquete de prompts de vídeo.
 node tools/flow_references/build_manifest.mjs
+node tools/flow_references/build_video_prompts.mjs
 ```
 
 Opciones de `generate`: `--type image|video`, `--variations first|all`,
