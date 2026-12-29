@@ -34,7 +34,6 @@ entrada `mcp-manager` → `servers.flow`:
         env:
           FLOW_MCP_HOME: 'F:\tools\flow-mcp-home'
           FLOW_MCP_OUTPUT: 'F:\tools\flow-mcp-out'
-          FLOW_MCP_TAB: '55f352d1-8a07-4d22-9bec-cb0e9b49c1b6'
         enabled: true
         toolCallTimeoutMs: 60000
         startupTimeoutMs: 30000
@@ -43,12 +42,14 @@ entrada `mcp-manager` → `servers.flow`:
 La misma entrada se añadió al perfil `web`. Hay copias de seguridad
 `cordis.patch.yml.bak-*` junto a cada perfil.
 
-`FLOW_MCP_TAB` fija la pestaña de Flow por un fragmento de su URL (ID del
-proyecto): con varias pestañas de Flow abiertas, flow-mcp usa la primera que
-encuentra y puede acabar operando en otro proyecto. Ojo: el proyecto
+Variable opcional `FLOW_MCP_TAB`: fija la pestaña de Flow por un fragmento de su
+URL (ID del proyecto) cuando hay varias pestañas abiertas, porque flow-mcp usa la
+primera que encuentra y puede acabar operando en otro proyecto. Se puede pasar
+en el entorno al ejecutar el orquestador o dentro de `env:` del perfil.
+Actualmente **no está fijada** en el perfil: el proyecto
 `55f352d1-8a07-4d22-9bec-cb0e9b49c1b6` desapareció más tarde ("Project not
-found") mientras la cuenta compartida seguía en uso; si se crea otro proyecto hay
-que actualizar ese ID en la configuración y en `AI_References/README.md`.
+found") mientras la cuenta compartida seguía en uso, y mantener el pin a un
+proyecto inexistente haría fallar las herramientas `mcp__flow__*`.
 
 Verificado: Deep Harness recargó la configuración en caliente y registró las
 23 herramientas `mcp__flow__*` (`flow_status`, `flow_generate`, `flow_wait`,
