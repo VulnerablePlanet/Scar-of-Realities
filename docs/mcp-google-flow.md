@@ -54,8 +54,29 @@ Verificado: Deep Harness recargó la configuración en caliente y registró las
 3. Comprueba con `node tools/flow_references/flow_references.mjs status`: debe
    mostrar `inProject: true`, `plan` y `credits_remaining`.
 
-Ojo: el campo `signedIn` de flow-mcp es una heurística por URL; la verdadera
+Ojo: el campo `signedIn` de flow-mcp es una heurística por URL (puede decir
+`true` con la página de inicio y el botón "Sign in" a la vista); la verdadera
 comprobación es que aparezca el plan y los créditos (`inProject: true`).
+
+Proyecto creado con el MCP: **"Scar of Realities - Player Animation References"**
+(`https://flow.google.com/project/55f352d1-8a07-4d22-9bec-cb0e9b49c1b6`).
+
+Estado verificado el 2026-12-29: cuenta `BeatrizRocha@flowbymk.com`, plan
+**Google Ultra Plan 20x**, **999 999 créditos** restantes.
+
+### Parche local de flow-mcp
+
+La versión 0.4.6 buscaba el saldo en un enlace `Google Flow credits` y el plan
+en el texto del botón "Account details". La UI actual de Flow los muestra
+distinto: el saldo está en el `span` visible `#bunny-popup-credits-line`
+("999,999 Google Flow credits") y el plan en un botón del panel ("Google Ultra
+Plan 20x"); el texto "2 Google Flow credits" que aparece en el DOM es un
+contador oculto. Por eso `flow_status` devolvía `plan: ""` y omitía
+`credits_remaining`.
+
+Parche aplicado en `F:\tools\flow-mcp\src\flow.ts` (función `readAccount` y rama
+`detailed` de `getFlowState`) y recompilado con `npm run build`. Queda anotado
+aquí para reaplicarlo si se actualiza flow-mcp con `git pull`.
 
 ## Por qué flow-mcp y no mcp-veo3
 
