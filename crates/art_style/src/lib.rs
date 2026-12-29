@@ -15,7 +15,10 @@ pub mod style_material;
 pub use outline::{
     OUTLINE_SHADER_PATH, OutlineSettings, ScreenOutlinePlugin, enable_outline_on_camera,
 };
-pub use procedural::{painterly_brush_texture, surreal_pillar_mesh};
+pub use procedural::{
+    CharacterPart, MIDNIGHT_GOSPEL_PALETTE, alien_character_parts, midnight_gospel_texture,
+    painterly_brush_texture, surreal_pillar_mesh,
+};
 pub use profiles::{
     ArtisticIntensity, DimensionStyleProfile, GameplayVisualRole, StyleParamsData, StyleQuality,
 };

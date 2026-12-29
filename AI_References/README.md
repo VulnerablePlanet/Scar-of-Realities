@@ -37,10 +37,18 @@ cargados, hash del vídeo y la referencia de identidad usada.
 
 ## Estado
 
-- **Ningún vídeo generado todavía**: el usuario debe iniciar sesión en la
-  ventana de Chrome de flow-mcp, abrir un proyecto, dar la imagen de identidad
-  y autorizar el gasto de créditos.
-- El orquestador está listo: [tools/flow_references/flow_references.mjs](../../tools/flow_references/flow_references.mjs).
+- **Personaje creado en Flow** (gratis, 0 créditos): `Player`, alienígena
+  humanoide gris de estilo Crash Bandicoot (PS2) con detalles cósmicos
+  Midnight Gospel. Retrato de identidad en
+  `identity/Player_portrait.jpeg` (1752×2336) y referencia reutilizable
+  `asset:Player` en la biblioteca de prompts.
+- **Ningún vídeo generado todavía**: falta la autorización explícita de gasto
+  del usuario. El orquestador está listo en
+  [tools/flow_references/flow_references.mjs](../../tools/flow_references/flow_references.mjs).
+- **Cotización observada** (2026-12-29, cuenta Google Ultra Plan 20x,
+  999 999 créditos): 50 créditos por clip de 8 s a 360p con Omni 1.2 Flash.
+  7 clips = 350 créditos; 14 clips = 700 créditos a 360p. El límite por clip
+  está en 60 créditos y el presupuesto total se pasa con `--budget`.
 
 ## Uso
 

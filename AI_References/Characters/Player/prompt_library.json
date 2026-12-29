@@ -2,8 +2,11 @@
   "schema_version": 1,
   "character": "Player",
   "purpose_es": "Biblioteca de referencias de movimiento del personaje principal para captura de movimiento y retargeting posteriores en Unreal Engine. NO son animaciones esqueléticas finales.",
-  "identity_reference": null,
-  "identity_reference_note_es": "Ruta absoluta de la imagen de identidad del personaje. Se pasa en cada solicitud como reference_images y se rellena al invocar tools/flow_references/flow_references.mjs --identity <ruta>.",
+  "identity_reference": "asset:Player",
+  "identity_portrait": "AI_References/Characters/Player/identity/Player_portrait.jpeg",
+  "character_description_en": "Player, a scrappy gray humanoid alien mascot in the style of a PS2-era 3D platformer hero. Oversized rounded head with a tall forehead, two huge glossy black almond-shaped eyes with bright white catchlights, a tiny flat nose and a wide cheeky grin with small pointed teeth. Two thin antennae with glowing magenta tips curve back from the top of the head. Smooth slate-gray skin with a cool lavender sheen. Short slim torso, long thin arms with oversized three-fingered hands, short legs and big rounded feet. He wears a tattered neon-purple vest with a teal collar and a small glowing rainbow crystal pendant. Bold dark ink outlines, chunky cartoon proportions, exaggerated silhouette, expressive and energetic pose. Vibrant psychedelic cosmic palette: magenta, cyan, orange and lime over deep purple space swirls. Painterly hand-drawn textures, flat cel shading, thick ink contours.",
+  "art_direction_es": "Personaje: alienígena humanoide gris con proporciones exageradas de mascota de plataformas PS2 (estilo Crash Bandicoot). Texturas y paleta: estilo The Midnight Gospel (psicodelia cósmica, colores planos muy saturados, contornos de tinta gruesos y ondulados, patrones orgánicos).",
+  "identity_reference_note_es": "La identidad se creó en Flow con flow_character (gratis, 0 créditos) a partir de character_description_en: el personaje reutilizable se llama 'Player' y el retrato quedó en identity/Player_portrait.jpeg. En cada solicitud se pasa como reference_images; con 'asset:Player' flow-mcp añade el bloque CHARACTER LOCK. También se acepta una ruta absoluta a una imagen con --identity <ruta>.",
   "defaults": {
     "type": "video",
     "model": "Omni 1.2 Flash",
@@ -11,12 +14,12 @@
     "resolution": "360p",
     "duration": 8,
     "variants": 1,
-    "max_credits": 10
+    "max_credits": 60
   },
   "credit_notes_es": {
-    "Omni 1.2 Flash 360p": "1 crédito por segundo hasta 10 s (8 s = 8 créditos).",
-    "Omni 1.2 Flash 720p": "3 créditos por segundo hasta 10 s (8 s = 24 créditos).",
-    "limit_es": "max_credits por escena hace que Flow omita la escena sin gastar si su presupuesto supera el límite. El orquestador comprueba además créditos restantes y presupuesto total antes de empezar."
+    "cotizacion_observada_2026-12-29": "Flow (cuenta Google Ultra Plan 20x) cotizó 50 créditos por 8 s a 360p con Omni 1.2 Flash, 16:9, x1. El playbook de flow-mcp indicaba 8 créditos: la tarifa real está desactualizada y manda la cotización de Flow.",
+    "limite_es": "max_credits por escena (60 por defecto) hace que Flow omita la escena sin gastar si su precio supera el límite. El orquestador comprueba además créditos restantes y presupuesto total antes de empezar.",
+    "presupuesto_estimado": "7 clips (1 por acción) = 350 créditos; 14 clips (2 por acción) = 700 créditos; a la cotización observada de 50 créditos por clip de 8 s a 360p."
   },
   "actions": [
     {

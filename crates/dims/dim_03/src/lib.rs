@@ -63,11 +63,18 @@ impl Dimension for Dim03Plugin {
     }
 }
 
+/// Pieza del jugador ya convertida en assets de Bevy.
+#[derive(Clone)]
+pub struct PlayerPart {
+    pub name: &'static str,
+    pub mesh: Handle<Mesh>,
+    pub material: Handle<StandardMaterial>,
+}
+
 /// Handles fuertes de la dimensión: el contrato los suelta al salir.
 #[derive(Resource, Default)]
 pub struct Dim03Assets {
-    pub player_mesh: Option<Handle<Mesh>>,
-    pub player_material: Option<Handle<StandardMaterial>>,
+    pub player_parts: Vec<PlayerPart>,
     pub platform_mesh: Option<Handle<Mesh>>,
     pub platform_material: Option<Handle<StandardMaterial>>,
     pub goal_mesh: Option<Handle<Mesh>>,
@@ -97,23 +104,49 @@ fn spawn_dim03(
     let painterly =
         scar_art_style::procedural::optional_painterly_texture(images.as_deref_mut(), 33);
 
-    // Personaje fusionado (cuerpo, cabeza y brazos) en vez de una cápsula.
-    assets.player_mesh =
-        Some(meshes.add(scar_art_style::procedural::stylized_character_mesh(3, 1.0)));
-    assets.player_material = Some(materials.add(StandardMaterial {
-        base_color: Color::srgb(0.55, 0.22, 0.78),
-        base_color_texture: painterly.clone(),
-        ..default()
-    }));
+    // Textura cósmica a color completo (The Midnight Gospel) para el orbe meta.
+    let cosmic = images.as_deref_mut().map(|images| {
+        images.add(scar_art_style::procedural::midnight_gospel_texture(
+            128, 303,
+        ))
+    });
+
+    // Personaje principal: alienígena gris multiparte (28 piezas, cada una con
+    // su material). Las emisivas (ojos brillantes, antenas, colgante, estrellas)
+    // no llevan textura para no apagar su brillo.
+    assets.player_parts = scar_art_style::procedural::alien_character_parts(1.0)
+        .into_iter()
+        .map(|part| {
+            let material = materials.add(StandardMaterial {
+                base_color: part.color,
+                base_color_texture: if part.is_emissive() {
+                    None
+                } else {
+                    painterly.clone()
+                },
+                emissive: part.emissive,
+                perceptual_roughness: part.roughness,
+                metallic: part.metallic,
+                ..default()
+            });
+            PlayerPart {
+                name: part.name,
+                mesh: meshes.add(part.mesh),
+                material,
+            }
+        })
+        .collect();
     assets.platform_mesh = Some(meshes.add(Cuboid::new(1.0, 1.0, 1.0)));
     assets.platform_material = Some(materials.add(StandardMaterial {
         base_color: Color::srgb(0.2, 0.55, 0.35),
+        base_color_texture: painterly.clone(),
         ..default()
     }));
     assets.goal_mesh = Some(meshes.add(Sphere::new(1.0)));
     assets.goal_material = Some(materials.add(StandardMaterial {
-        base_color: Color::srgb(1.0, 0.85, 0.2),
-        emissive: LinearRgba::new(2.5, 2.0, 0.3, 1.0),
+        base_color: Color::srgb(1.0, 0.95, 0.75),
+        base_color_texture: cosmic,
+        emissive: LinearRgba::new(2.0, 1.6, 0.5, 1.0),
         ..default()
     }));
 
@@ -190,15 +223,11 @@ fn spawn_dim03(
         ));
     }
 
-    // Jugador: entidad de gameplay + hijo visual animado.
+    // Jugador: entidad de gameplay -> hijo visual animado -> piezas del alien.
     //
-    // La animación escribe la Transform del hijo, no la del jugador: si
-    // compartieran entidad, la pose pisaría el movimiento del kit.
-    let (Some(player_mesh), Some(player_material)) =
-        (assets.player_mesh.clone(), assets.player_material.clone())
-    else {
-        return;
-    };
+    // La animación escribe la Transform del hijo visual, no la del jugador: si
+    // compartieran entidad, la pose pisaría el movimiento del kit. Las piezas
+    // son nietas y heredan la pose.
     let player = commands
         .spawn((
             Name::new("dim_03_player"),
@@ -210,16 +239,28 @@ fn spawn_dim03(
             DespawnOnExit(InGameState::Dimension),
         ))
         .id();
-    commands.spawn((
-        Name::new("dim_03_player_visual"),
-        ChildOf(player),
-        AnimInput::default(),
-        CharacterAnimator::default(),
-        Mesh3d(player_mesh),
-        MeshMaterial3d(player_material),
-        Transform::default(),
-        DespawnOnExit(InGameState::Dimension),
-    ));
+    let visual = commands
+        .spawn((
+            Name::new("dim_03_player_visual"),
+            ChildOf(player),
+            AnimInput::default(),
+            CharacterAnimator::default(),
+            Transform::default(),
+            Visibility::default(),
+            DespawnOnExit(InGameState::Dimension),
+        ))
+        .id();
+    for part in &assets.player_parts {
+        commands.spawn((
+            Name::new(format!("dim_03_player_{}", part.name)),
+            ChildOf(visual),
+            Mesh3d(part.mesh.clone()),
+            MeshMaterial3d(part.material.clone()),
+            Transform::default(),
+            Visibility::default(),
+            DespawnOnExit(InGameState::Dimension),
+        ));
+    }
 
     // Escenario modular modelado con Sculta (solo si se pueden cargar escenas).
     if let (Some(asset_server), Some(_)) = (asset_server.as_deref(), scene_assets.as_deref()) {
@@ -448,6 +489,34 @@ mod tests {
             visuals.single(app.world()).unwrap().state,
             scar_kit_animation::AnimState::Fall
         );
+    }
+
+    #[test]
+    fn player_is_built_from_alien_parts() {
+        let mut app = headless_app();
+        enter_dim03(&mut app);
+        let visual = app
+            .world_mut()
+            .query_filtered::<Entity, With<AnimInput>>()
+            .single(app.world())
+            .unwrap();
+        let mut query = app.world_mut().query::<(&ChildOf, &Mesh3d)>();
+        let parts = query
+            .iter(app.world())
+            .filter(|(parent, _)| parent.parent() == visual)
+            .count();
+        assert_eq!(
+            parts,
+            scar_art_style::procedural::alien_character_parts(1.0).len(),
+            "las piezas del alien cuelgan del visual animado"
+        );
+        // Hay materiales emisivos (antenas, ojos, colgante).
+        let materials = app.world().resource::<Assets<StandardMaterial>>();
+        let glowing = materials
+            .iter()
+            .filter(|(_, material)| material.emissive.red > 0.0)
+            .count();
+        assert!(glowing >= 5, "faltan materiales emisivos: {glowing}");
     }
 
     #[test]

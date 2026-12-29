@@ -61,12 +61,19 @@ function timestamp() {
   return new Date().toISOString();
 }
 
-// Créditos de Omni 1.2 Flash: 360p = 1/s y 720p = 3/s hasta 10 s; después el doble por segundo.
+// Créditos estimados por clip.
+//
+// Cotización observada el 2026-12-29 en esta cuenta (Ultra Plan 20x):
+// Omni 1.2 Flash, 16:9, 360p, 8 s, x1 = 50 créditos. El playbook de
+// flow-mcp decía 8: la tarifa real cambió. Se escala por segundo y se usa una
+// cota conservadora de 3x para 720p (no medido). La cotización real siempre
+// la calcula Flow y `max_credits` impide superar el límite por escena.
+const OBSERVED_CREDITS_8S_360P = 50;
+const UNMEASURED_720P_FACTOR = 3;
 function estimateCredits(seconds, res) {
-  const base = res === "720p" ? 3 : 1;
-  const first = Math.min(seconds, 10);
-  const extra = Math.max(0, seconds - 10);
-  return first * base + extra * base * 2;
+  const base = (OBSERVED_CREDITS_8S_360P * seconds) / 8;
+  const scaled = res === "720p" ? base * UNMEASURED_720P_FACTOR : base;
+  return Math.ceil(scaled);
 }
 
 function selectedActions() {
@@ -175,7 +182,10 @@ function printStatus(status) {
   console.log(`output_root: ${status.output_root}`);
   if (status.jobs?.length) {
     console.log(`jobs en cola: ${status.jobs.length}`);
-    for (const job of status.jobs) console.log(`  - ${job.id} ${job.status} ${job.scene ?? ""}`);
+    for (const job of status.jobs)
+      console.log(
+        `  - ${job.id} ${job.status} ${job.scene ?? ""}${job.progress ? " · " + job.progress : ""}${job.credits !== undefined ? " · " + job.credits + " créditos" : ""}${job.error ? " · ERROR: " + job.error : ""}`,
+      );
   }
 }
 
@@ -196,7 +206,7 @@ function printPlan(scenes) {
   }
   console.log("");
   console.log(`TOTAL: ${scenes.length} clips, ${total} créditos estimados`);
-  console.log(`(Omni 1.2 Flash: 360p = 1 crédito/s, 720p = 3 créditos/s hasta 10 s; después el doble por segundo)`);
+  console.log(`(Estimación con la cotización observada: 8 s a 360p con Omni 1.2 Flash = 50 créditos; 720p = cota 3x sin medir. La tarifa real la fija Flow.)`);
   if (estimateCredits(duration, resolution) > maxCredits) {
     console.log(`AVISO: el coste estimado por clip (${estimateCredits(duration, resolution)}) supera --max-credits (${maxCredits}): Flow omitiría todas las escenas sin gastar.`);
   }
@@ -222,9 +232,12 @@ async function runStatus() {
 }
 
 async function runGenerate() {
-  const identity = option("identity", undefined);
-  if (!identity || identity === true || !existsSync(String(identity))) {
-    console.error("ERROR: falta --identity <ruta absoluta a la imagen de identidad del personaje>.");
+  // Identidad: por defecto el personaje reutilizable de Flow (asset:Player), definido en la
+  // biblioteca. También se acepta una ruta absoluta a una imagen local.
+  const identity = String(option("identity", library.identity_reference ?? ""));
+  const identityIsAsset = identity.startsWith("asset:");
+  if (!identity || (!identityIsAsset && !existsSync(identity))) {
+    console.error("ERROR: falta una identidad válida: --identity asset:Player o --identity <ruta absoluta a una imagen>.");
     process.exit(2);
   }
   if (!flag("authorize")) {
@@ -250,8 +263,9 @@ async function runGenerate() {
     console.error(`ERROR: el coste estimado por clip (${estimateCredits(duration, resolution)}) supera --max-credits (${maxCredits}). No se genera nada.`);
     process.exit(2);
   }
-  const identityPath = resolve(String(identity));
-  const identityHash = fileSha256(identityPath);
+  const identityPath = identityIsAsset ? identity : resolve(identity);
+  const identityHash = identityIsAsset ? null : fileSha256(identityPath);
+  const identityPortrait = join(REPO_ROOT, library.identity_portrait ?? "");
 
   await withClient(async (client) => {
     // 1. Modelos/plan/créditos: si no hay proyecto abierto o créditos, no se gasta nada.
@@ -278,6 +292,7 @@ async function runGenerate() {
       character,
       identity_reference: identityPath,
       identity_reference_sha256: identityHash,
+      identity_portrait: library.identity_portrait ?? null,
       status_before: status.flow,
       budget,
       estimated_total: estimatedTotal,
@@ -388,6 +403,7 @@ async function runGenerate() {
           variants: 1,
           identity_reference: identityPath,
           identity_reference_sha256: identityHash,
+          identity_portrait: library.identity_portrait ?? null,
           project,
           job_id: job.id,
           job_status: job.status,

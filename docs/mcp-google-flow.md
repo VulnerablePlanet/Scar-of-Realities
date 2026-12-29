@@ -62,7 +62,14 @@ Proyecto creado con el MCP: **"Scar of Realities - Player Animation References"*
 (`https://flow.google.com/project/55f352d1-8a07-4d22-9bec-cb0e9b49c1b6`).
 
 Estado verificado el 2026-12-29: cuenta `BeatrizRocha@flowbymk.com`, plan
-**Google Ultra Plan 20x**, **999 999 créditos** restantes.
+**Google Ultra Plan 20x**, **999 999 créditos** restantes. Personaje `Player`
+creado en Flow con `flow_character` (gratis): retrato en
+`F:\tools\flow-mcp-out\_cast\Player.jpeg` y copia en
+`AI_References/Characters/Player/identity/Player_portrait.jpeg`.
+
+**Cotización real de vídeo**: una escena de 8 s a 360p con `Omni 1.2 Flash`
+(16:9, x1) costó 50 créditos según Flow (consulta con `max_credits: 0`, no se
+generó nada). El playbook de flow-mcp decía 8 créditos: está desactualizado.
 
 ### Parche local de flow-mcp
 
@@ -77,6 +84,11 @@ contador oculto. Por eso `flow_status` devolvía `plan: ""` y omitía
 Parche aplicado en `F:\tools\flow-mcp\src\flow.ts` (función `readAccount` y rama
 `detailed` de `getFlowState`) y recompilado con `npm run build`. Queda anotado
 aquí para reaplicarlo si se actualiza flow-mcp con `git pull`.
+
+Segundo parche local en el mismo archivo (`applySettings`): la cotización de
+créditos se leía de un enlace `"N credits"`, pero ahora Flow la muestra en el
+rótulo visible `.credit-cost-label` ("Generating will use N credits"). Se lee
+ese rótulo y se extrae el primer número seguido de "credit(s)".
 
 ## Por qué flow-mcp y no mcp-veo3
 
