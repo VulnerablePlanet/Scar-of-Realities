@@ -1,8 +1,8 @@
 {
   "character": "Player",
-  "generated_at": "2026-12-30T00:03:14.357Z",
+  "generated_at": "2026-12-30T00:05:10.912Z",
   "intended_use_es": "Biblioteca de referencias visuales para captura de movimiento y retargeting en Unreal Engine. No son animaciones esqueléticas finales.",
-  "total_media": 14,
+  "total_media": 15,
   "total_credits_charged": 0,
   "items": [
     {
@@ -34,6 +34,21 @@
       "file_sha256": "8d90cd42d0589a56d3dcfaf67f97a80a138aaed1fd70f133bcff98a2ee962c70",
       "width": 2720,
       "height": 1530
+    },
+    {
+      "id": "walk_v1",
+      "action": "walk",
+      "action_es": "Caminar",
+      "folder": "locomotion",
+      "file": "locomotion/walk_v1.mp4",
+      "metadata": "locomotion/walk_v1.json",
+      "type": "video",
+      "model": "Gemini (Veo)",
+      "credits_charged": 0,
+      "file_bytes": 2949058,
+      "file_sha256": "bba634d63c25362aefa3e926cac80e2a01101f89376f7030fa5957b891e1d540",
+      "width": 1280,
+      "height": 720
     },
     {
       "id": "walk_v1",
@@ -216,20 +231,7 @@
       "height": 1530
     }
   ],
-  "incoming": [
-    {
-      "id": "gemini_generated_video_ace4191a",
-      "file": "_incoming/gemini_generated_video_ace4191a.mp4",
-      "metadata": "_incoming/gemini_generated_video_ace4191a.json",
-      "type": "video",
-      "status_es": "PENDIENTE DE CLASIFICAR: el archivo no incluye el prompt; hay que confirmar a qué acción y variación corresponde.",
-      "duration_seconds": 10.027,
-      "width": 1280,
-      "height": 720,
-      "file_bytes": 2949058,
-      "file_sha256": "bba634d63c25362aefa3e926cac80e2a01101f89376f7030fa5957b891e1d540"
-    }
-  ],
+  "incoming": [],
   "failed_attempts": [
     {
       "file": "_runs/failed/dodge_v1_still-2.failed.json",

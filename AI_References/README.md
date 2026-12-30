@@ -100,19 +100,21 @@ no impidió las imágenes (0 créditos).
   (id, acción, carpeta, variación, settings, prompt, referencia).
 - Se regeneran con `node tools/flow_references/build_video_prompts.mjs`.
 
-### Vídeos generados con Gemini (en `_incoming/`)
+### Vídeos generados con Gemini
 
-- `_incoming/gemini_generated_video_ace4191a.mp4` (copia del original en
-  `C:\Users\sergi\Downloads\`): 1280×720, 24 fps, 10,03 s, H.264 + AAC 48 kHz
-  estéreo, 2 949 058 bytes, SHA-256 `bba634d6…d540`. Con su `.json` de
-  metadatos (ffprobe, hashes y origen).
-- **Pendiente de clasificar**: el archivo no trae el prompt incrustado, así que
-  falta confirmar a qué acción y variación corresponde para moverlo a su carpeta
-  (`locomotion/`, `jumping/`, `falling/`, `impacts/` o `dodging/`) y registrarlo
-  en el manifiesto.
-- Los vídeos generados por el usuario con Gemini son material de referencia
-  para mocap/retargeting; pueden pegarse aquí y clasificarse igual que los de
-  Flow.
+- `locomotion/walk_v1.mp4` (copia del original
+  `C:\Users\sergi\Downloads\gemini_generated_video_ace4191a.mp4`):
+  **1280×720, 24 fps, 10,03 s, H.264 + AAC 48 kHz estéreo, 2 949 058 bytes**,
+  SHA-256 `bba634d6…d540`. Con su `walk_v1.json` de metadatos (ffprobe, hash,
+  origen y prompt de referencia).
+- El usuario confirmó que corresponde a **"caminar"**; se registra como
+  `walk_v1` (primera variación). El MP4 no incrusta el prompt, así que el
+  prompt de la biblioteca para `walk_v1` queda guardado como referencia. Si en
+  realidad era la segunda variación, se renombra a `walk_v2.mp4`.
+- Generado con Gemini fuera de flow-mcp: no consumió créditos de Flow.
+- Convención para futuros vídeos de Gemini: dejarlos en `_incoming/` y luego
+  clasificarlos como `<carpeta>/<id>.mp4` (por ejemplo `locomotion/walk_v2.mp4`,
+  `jumping/jump_land_v1.mp4`, `dodging/dodge_v1.mp4`).
 
 ## Uso de herramientas
 
