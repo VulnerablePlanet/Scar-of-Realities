@@ -45,6 +45,32 @@ for (const folder of folders) {
   }
 }
 
+// Medios aún sin clasificar (por ejemplo vídeos que el usuario genera fuera de
+// flow-mcp y deja en AI_References/.../_incoming).
+const incomingDir = join(base, "_incoming");
+const incoming = existsSync(incomingDir)
+  ? readdirSync(incomingDir)
+      .filter((name) => !name.endsWith(".json"))
+      .sort()
+      .map((file) => {
+        const metaPath = join(incomingDir, file.replace(/\.[^.]+$/, ".json"));
+        const meta = existsSync(metaPath) ? JSON.parse(readFileSync(metaPath, "utf8")) : {};
+        const fullPath = join(incomingDir, file);
+        return {
+          id: meta.id ?? file.replace(/\.[^.]+$/, ""),
+          file: `_incoming/${file}`,
+          metadata: existsSync(metaPath) ? `_incoming/${file.replace(/\.[^.]+$/, ".json")}` : null,
+          type: meta.type ?? "video",
+          status_es: meta.status_es ?? "pendiente de clasificar",
+          duration_seconds: meta.duration_seconds ?? null,
+          width: meta.width ?? null,
+          height: meta.height ?? null,
+          file_bytes: statSync(fullPath).size,
+          file_sha256: createHash("sha256").update(readFileSync(fullPath)).digest("hex"),
+        };
+      })
+  : [];
+
 const failedDir = join(base, "_runs", "failed");
 const failedAttempts = existsSync(failedDir)
   ? readdirSync(failedDir)
@@ -75,6 +101,7 @@ const manifest = {
   total_media: items.length,
   total_credits_charged: items.reduce((sum, item) => sum + (Number(item.credits_charged) || 0), 0),
   items,
+  incoming,
   failed_attempts: failedAttempts,
 };
 writeFileSync(join(base, "manifest.json"), JSON.stringify(manifest, null, 2));
@@ -82,3 +109,4 @@ console.log(
   `manifest.json: ${items.length} medios, ${failedAttempts.length} intentos fallidos, ${manifest.total_credits_charged} créditos cargados`,
 );
 for (const item of items) console.log(`  - ${item.folder}/${item.id} (${item.type}, ${item.width}x${item.height}, ${item.credits_charged} créditos)`);
+for (const item of incoming) console.log(`  - [sin clasificar] ${item.file} (${item.type}, ${item.duration_seconds ?? "?"} s)`);

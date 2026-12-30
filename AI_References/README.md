@@ -18,6 +18,7 @@ AI_References/
       falling/                  perder el equilibrio y caer
       impacts/                 recibir un golpe y reaccionar
       dodging/                 rodar y recuperarse, esquivar un ataque
+      _incoming/                medios aún sin clasificar (p. ej. vídeos de Gemini)
       _runs/                    registro de cada ejecución (estado, solicitud, respuesta)
       _runs/failed/            intentos fallidos (sin medio generado)
 ```
@@ -98,6 +99,20 @@ no impidió las imágenes (0 créditos).
 - `video_prompts.json`: los mismos datos en JSON
   (id, acción, carpeta, variación, settings, prompt, referencia).
 - Se regeneran con `node tools/flow_references/build_video_prompts.mjs`.
+
+### Vídeos generados con Gemini (en `_incoming/`)
+
+- `_incoming/gemini_generated_video_ace4191a.mp4` (copia del original en
+  `C:\Users\sergi\Downloads\`): 1280×720, 24 fps, 10,03 s, H.264 + AAC 48 kHz
+  estéreo, 2 949 058 bytes, SHA-256 `bba634d6…d540`. Con su `.json` de
+  metadatos (ffprobe, hashes y origen).
+- **Pendiente de clasificar**: el archivo no trae el prompt incrustado, así que
+  falta confirmar a qué acción y variación corresponde para moverlo a su carpeta
+  (`locomotion/`, `jumping/`, `falling/`, `impacts/` o `dodging/`) y registrarlo
+  en el manifiesto.
+- Los vídeos generados por el usuario con Gemini son material de referencia
+  para mocap/retargeting; pueden pegarse aquí y clasificarse igual que los de
+  Flow.
 
 ## Uso de herramientas
 

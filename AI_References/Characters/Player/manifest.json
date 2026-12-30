@@ -1,6 +1,6 @@
 {
   "character": "Player",
-  "generated_at": "2026-12-29T21:06:14.426Z",
+  "generated_at": "2026-12-30T00:03:14.357Z",
   "intended_use_es": "Biblioteca de referencias visuales para captura de movimiento y retargeting en Unreal Engine. No son animaciones esqueléticas finales.",
   "total_media": 14,
   "total_credits_charged": 0,
@@ -214,6 +214,20 @@
       "file_sha256": "c7d96dedb3e6dd68d5c376300dbfddba7138c37694cf4ca0a230fbbbd3d326d2",
       "width": 2720,
       "height": 1530
+    }
+  ],
+  "incoming": [
+    {
+      "id": "gemini_generated_video_ace4191a",
+      "file": "_incoming/gemini_generated_video_ace4191a.mp4",
+      "metadata": "_incoming/gemini_generated_video_ace4191a.json",
+      "type": "video",
+      "status_es": "PENDIENTE DE CLASIFICAR: el archivo no incluye el prompt; hay que confirmar a qué acción y variación corresponde.",
+      "duration_seconds": 10.027,
+      "width": 1280,
+      "height": 720,
+      "file_bytes": 2949058,
+      "file_sha256": "bba634d63c25362aefa3e926cac80e2a01101f89376f7030fa5957b891e1d540"
     }
   ],
   "failed_attempts": [
